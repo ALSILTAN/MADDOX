@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>استوديو القصص</title>
+<style>
+  :root{
+    --bg:#f6f5f1; --card:#fff; --ink:#1d1d1b; --mute:#6b6a66; --line:#e4e2da;
+    --accent:#c2410c; --accent2:#0f766e;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{--bg:#161614; --card:#201f1d; --ink:#f1efe9; --mute:#a09e97; --line:#35332f;
+      --accent:#fb923c; --accent2:#2dd4bf;}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif;line-height:1.6}
+  header{padding:28px 16px 8px;max-width:1100px;margin:auto}
+  h1{margin:0;font-size:1.6rem}
+  .sub{color:var(--mute);font-size:.9rem}
+  main{max-width:1100px;margin:auto;padding:8px 16px 48px;display:grid;gap:16px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .stat b{display:block;font-size:1.7rem;font-variant-numeric:tabular-nums}
+  .stat span{color:var(--mute);font-size:.85rem}
+  h2{font-size:1.1rem;margin:0 0 12px}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line)}
+  th{color:var(--mute);font-weight:600;cursor:pointer;white-space:nowrap}
+  td.n{font-variant-numeric:tabular-nums}
+  .tw{overflow-x:auto}
+  .vt{display:flex;gap:10px;align-items:center;min-width:220px}
+  .vt img{width:64px;height:36px;object-fit:cover;border-radius:4px;background:var(--line)}
+  a{color:var(--accent2);text-decoration:none}
+  .tag{display:inline-block;background:var(--bg);border:1px solid var(--line);border-radius:999px;
+    padding:2px 10px;margin:3px;font-size:.85rem}
+  .tag small{color:var(--mute)}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.two{grid-template-columns:1fr}}
+  svg{width:100%;height:180px;display:block}
+  .empty{color:var(--mute);padding:12px 0}
+  .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:4px}
+  .bar i{display:block;height:100%;background:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">استوديو القصص</h1>
+  <div class="sub" id="updated">جاري التحميل…</div>
+</header>
+<main>
+  <section class="cards" id="cards"></section>
+
+  <section class="card">
+    <h2>نمو المشاهدات والمشتركين</h2>
+    <div id="chart"></div>
+  </section>
+
+  <section class="card">
+    <h2>الفيديوهات</h2>
+    <div class="tw"><table id="vids"></table></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>كلمات مفتاحية بفرصة مشاهدات أعلى</h2>
+      <div id="kw"></div>
+    </section>
+    <section class="card">
+      <h2>الرائج الآن في بلدك</h2>
+      <div id="trend"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>أفضل ساعات النشر (من أداء فيديوهاتك)</h2>
+    <div id="hours"></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => Number(n).toLocaleString("ar-EG");
+const get = async f => { try { const r = await fetch("data/"+f+"?t="+Date.now()); return r.ok ? r.json() : null } catch { return null } };
+
+let videos = [], sortKey = "published", sortDir = -1;
+
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])) }
+
+function renderCards(ch, vids){
+  const today = new Date().toISOString().slice(0,10);
+  const todayCount = vids.filter(v => v.published.slice(0,10) === today).length;
+  const items = [
+    ["المشتركين", ch.subscribers], ["إجمالي المشاهدات", ch.views],
+    ["عدد الفيديوهات", ch.videos], ["فيديوهات اليوم", todayCount + " / 5"],
+  ];
+  $("cards").innerHTML = items.map(([l,v]) =>
+    `<div class="card stat"><b>${typeof v==="number"?fmt(v):v}</b><span>${l}</span></div>`).join("");
+}
+
+function renderChart(h){
+  if (!h || h.length < 2){ $("chart").innerHTML = '<div class="empty">الرسم هيظهر بعد يومين من جمع البيانات.</div>'; return }
+  const w=700, ht=180, p=28;
+  const line = (key, color) => {
+    const vals = h.map(r => r[key]), min=Math.min(...vals), max=Math.max(...vals), span=(max-min)||1;
+    const pts = h.map((r,i) => `${p+i*(w-2*p)/(h.length-1)},${ht-p-(r[key]-min)/span*(ht-2*p)}`).join(" ");
+    return `<polyline fill="none" stroke="${color}" stroke-width="2.5" points="${pts}"/>`;
+  };
+  $("chart").innerHTML = `<svg viewBox="0 0 ${w} ${ht}" preserveAspectRatio="none">
+    ${line("views","var(--accent)")}${line("subscribers","var(--accent2)")}</svg>
+    <div class="sub"><span style="color:var(--accent)">●</span> مشاهدات &nbsp; <span style="color:var(--accent2)">●</span> مشتركين &nbsp; (${h[0].date} → ${h[h.length-1].date})</div>`;
+}
+
+function renderVideos(){
+  const rows = [...videos].sort((a,b) => (a[sortKey] > b[sortKey] ? 1 : -1) * sortDir);
+  const max = Math.max(1, ...videos.map(v => v.views));
+  const th = (k,l) => `<th onclick="sortBy('${k}')">${l}${sortKey===k ? (sortDir<0?" ▼":" ▲"):""}</th>`;
+  $("vids").innerHTML = `<tr><th>الفيديو</th>${th("published","التاريخ")}${th("views","المشاهدات")}${th("likes","اللايكات")}${th("comments","التعليقات")}</tr>` +
+    rows.map(v => `<tr>
+      <td><div class="vt"><img src="${esc(v.thumb)}" alt="" loading="lazy">
+        <div><a href="https://youtube.com/watch?v=${v.id}" target="_blank" rel="noopener">${esc(v.title)}</a>
+        ${v.privacy!=="public" ? `<div class="sub">⚠ ${v.privacy}</div>`:""}
+        <div class="bar"><i style="width:${v.views/max*100}%"></i></div></div></div></td>
+      <td class="n">${new Date(v.published).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"})}</td>
+      <td class="n">${fmt(v.views)}</td><td class="n">${fmt(v.likes)}</td><td class="n">${fmt(v.comments)}</td></tr>`).join("");
+}
+window.sortBy = k => { sortDir = sortKey===k ? -sortDir : -1; sortKey = k; renderVideos() };
+
+function renderKeywords(d){
+  if (!d || !d.keywords?.length){ $("kw").innerHTML = '<div class="empty">لسه مفيش بيانات.</div>'; $("trend").innerHTML = ""; return }
+  $("kw").innerHTML = d.keywords.slice(0,40).map(k => `<span class="tag">${esc(k.keyword)} <small>${k.score}</small></span>`).join("");
+  $("trend").innerHTML = d.trending?.length
+    ? "<table>" + d.trending.slice(0,10).map(t => `<tr><td>${esc(t.title)}<div class="sub">${esc(t.channel)}</div></td><td class="n">${fmt(t.views)}</td></tr>`).join("") + "</table>"
+    : '<div class="empty">أضف YT_API_KEY في الإعدادات لعرض الرائج.</div>';
+}
+
+function renderHours(vids){
+  const by = {};
+  vids.forEach(v => { const h = new Date(v.published).getHours(); (by[h] ||= []).push(v.views) });
+  const rows = Object.entries(by).map(([h,a]) => [+h, a.reduce((x,y)=>x+y,0)/a.length, a.length]).sort((a,b)=>b[1]-a[1]).slice(0,6);
+  $("hours").innerHTML = rows.length
+    ? rows.map(([h,avg,n]) => `<span class="tag">${String(h).padStart(2,"0")}:00 <small>متوسط ${fmt(Math.round(avg))} (${n} فيديو)</small></span>`).join("")
+    : '<div class="empty">محتاج فيديوهات أكتر.</div>';
+}
+
+(async () => {
+  const [st, kw, hist] = await Promise.all([get("stats.json"), get("keywords.json"), get("history.json")]);
+  if (!st){ $("updated").textContent = "لسه مفيش بيانات — شغّل workflow اسمه update-stats من تبويب Actions."; return }
+  videos = st.videos;
+  $("title").textContent = st.channel.title;
+  $("updated").textContent = "آخر تحديث: " + new Date(st.channel.updated).toLocaleString("ar-EG");
+  renderCards(st.channel, videos); renderChart(hist); renderVideos(); renderKeywords(kw); renderHours(videos);
+})();
+</script>
+</body>
+</html>
