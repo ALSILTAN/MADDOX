@@ -27,6 +27,11 @@ from common import load, save, youtube
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "")  # اتركه فاضي ليختار أحدث Flash تلقائيًا
 VOICE = os.environ.get("TTS_VOICE", "ar-EG-ShakirNeural")  # مصري: ar-EG-ShakirNeural (راجل) | ar-EG-SalmaNeural (ست)
 PRIVACY = os.environ.get("PRIVACY", "public")  # public | unlisted | private
+USE_GEMINI_TTS = os.environ.get("USE_GEMINI_TTS", "1") == "1"  # صوت Gemini المصري (أفضل من edge-tts)
+GEMINI_TTS_MODELS = [m.strip() for m in os.environ.get(
+    "GEMINI_TTS_MODELS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts").split(",") if m.strip()]
+GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "")  # اتركه فاضي ليختار صوت مصري تلقائيًا
+GEMINI_TTS_STYLE = os.environ.get("GEMINI_TTS_STYLE", "warm and engaging storyteller, natural pace")
 CF_STEPS = int(os.environ.get("CF_STEPS", "6"))  # خطوات FLUX (4 أسرع وأرخص، 8 أعلى جودة)
 W, H, FPS = 1080, 1920, 30
 
@@ -228,8 +233,168 @@ def fetch_image(story, s, dest):
 
 
 # ---------------------------------------------------------------- 3) الصوت
+ACTIVE_VOICE = VOICE
+VOICE_FALLBACKS = ["ar-EG-ShakirNeural", "ar-EG-SalmaNeural", "ar-SA-HamedNeural"]
+
+
+def clean_text(text):
+    """يشيل الرموز اللي ممكن تبوّظ النطق أو تخلي الخدمة تقفل الاتصال."""
+    text = re.sub(r"[*#_`~<>\[\]{}|\\]", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text or "."
+
+
+async def _tts_once(text, voice, dest):
+    await edge_tts.Communicate(clean_text(text), voice, rate="+0%").save(str(dest))
+
+
 async def tts(text, dest):
-    await edge_tts.Communicate(text, VOICE, rate="+0%").save(str(dest))
+    last = None
+    for attempt in range(4):
+        try:
+            await _tts_once(text, ACTIVE_VOICE, dest)
+            if pathlib.Path(dest).exists() and pathlib.Path(dest).stat().st_size > 1000:
+                return
+            raise RuntimeError("ملف الصوت فاضي")
+        except Exception as e:
+            last = e
+            print(f"فشل الصوت (محاولة {attempt + 1}/4): {e}")
+            await asyncio.sleep(3 * (attempt + 1))
+    raise RuntimeError(f"edge-tts فشل بعد 4 محاولات: {last}")
+
+
+_TTS_STATE = {"model": None, "voice": None}
+
+
+def gemini_pick_voice():
+    """يختار صوت مصري من مكتبة أصوات Gemini (أو الصوت اللي حددته في GEMINI_TTS_VOICE)."""
+    if GEMINI_TTS_VOICE:
+        return GEMINI_TTS_VOICE
+    if _TTS_STATE["voice"]:
+        return _TTS_STATE["voice"]
+    voice = "Charon"
+    try:
+        r = requests.get(
+            f"{GEMINI_BASE}/voices",
+            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+            params={"language_code": "ar-EG", "type": "prebuilt", "gender": "male", "page_size": 20},
+            timeout=30,
+        )
+        r.raise_for_status()
+        voices = r.json().get("voices") or []
+        print("أصوات مصرية متاحة:", [v.get("id") or v.get("display_name") for v in voices])
+        if voices and (voices[0].get("id") or voices[0].get("name")):
+            voice = voices[0].get("id") or voices[0].get("name")
+    except Exception as e:
+        print("تعذر جلب أصوات مصرية، هستخدم الصوت الافتراضي:", e)
+    _TTS_STATE["voice"] = voice
+    print("صوت Gemini:", voice)
+    return voice
+
+
+def _gemini_tts_request(model, text, voice, dest):
+    body = {
+        "model": model,
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
+                "text": clean_text(text),
+                "annotations": [{"type": "speech_metadata", "style": GEMINI_TTS_STYLE}],
+            }],
+        }],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": voice}]},
+    }
+    last = None
+    for attempt in range(3):
+        r = requests.post(
+            f"{GEMINI_BASE}/interactions",
+            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"], "Content-Type": "application/json"},
+            json=body,
+            timeout=180,
+        )
+        if r.status_code in (429, 500, 503):
+            last = f"{r.status_code}: {r.text[:200]}"
+            time.sleep(8 * (attempt + 1))
+            continue
+        if r.status_code != 200:
+            raise RuntimeError(f"{r.status_code}: {r.text[:300]}")
+        data = r.json()
+        audio = None
+        for st in data.get("steps", []):
+            if st.get("type") == "model_output":
+                for c in st.get("content", []):
+                    if c.get("type") == "audio" and c.get("data"):
+                        audio = c["data"]
+        if not audio:
+            raise RuntimeError("الرد مفيهوش صوت")
+        raw = base64.b64decode(audio)
+        if len(raw) < 1000:
+            raise RuntimeError("ملف الصوت صغير جدًا")
+        dest.write_bytes(raw)
+        return
+    raise RuntimeError(f"Gemini TTS مشغول/محدود: {last}")
+
+
+def gemini_tts(text, voice, dest):
+    models = [_TTS_STATE["model"]] if _TTS_STATE["model"] else GEMINI_TTS_MODELS
+    last = None
+    for m in models:
+        try:
+            _gemini_tts_request(m, text, voice, dest)
+            _TTS_STATE["model"] = m
+            return
+        except Exception as e:
+            print(f"موديل الصوت {m} فشل: {e}")
+            last = e
+    raise RuntimeError(f"كل موديلات Gemini TTS فشلت: {last}")
+
+
+def make_audio(story, work):
+    """يرجّع قايمة ملفات صوت (واحد لكل جملة). يجرّب Gemini TTS الأول وبعدين edge-tts."""
+    sents = story["sentences"]
+    if USE_GEMINI_TTS:
+        try:
+            voice = gemini_pick_voice()
+            paths = []
+            for i, s in enumerate(sents):
+                p = work / f"{i}.wav"
+                gemini_tts(s["text"], voice, p)
+                paths.append(p)
+            print("محرك الصوت: Gemini TTS")
+            return paths
+        except Exception as e:
+            print("Gemini TTS فشل، رجوع لـ edge-tts:", e)
+    pick_voice(work)
+    paths = []
+    for i, s in enumerate(sents):
+        p = work / f"{i}.mp3"
+        asyncio.run(tts(s["text"], p))
+        paths.append(p)
+    print("محرك الصوت: edge-tts")
+    return paths
+
+
+def pick_voice(work):
+    """يجرّب الأصوات بالترتيب (الصوت المطلوب أولًا) ويثبّت أول صوت يشتغل لكل الفيديو."""
+    global ACTIVE_VOICE
+    order = []
+    for v in [VOICE] + VOICE_FALLBACKS:
+        if v not in order:
+            order.append(v)
+    for v in order:
+        for attempt in range(2):
+            try:
+                asyncio.run(_tts_once("كان يا ما كان", v, work / "probe.mp3"))
+                if (work / "probe.mp3").stat().st_size > 1000:
+                    ACTIVE_VOICE = v
+                    print("الصوت المستخدم:", v)
+                    return
+            except Exception as e:
+                print(f"الصوت {v} فشل (محاولة {attempt + 1}): {e}")
+                time.sleep(3)
+    raise RuntimeError("كل أصوات edge-tts فشلت من السيرفر ده")
 
 
 # ---------------------------------------------------------------- 4) الترجمة (ASS)
@@ -295,11 +460,11 @@ def make_clip(img, kind, i, dur, clip):
 
 
 def build_video(story, work):
+    audio_files = make_audio(story, work)
     items = []
     for i, s in enumerate(story["sentences"]):
-        img, mp3, clip = work / f"{i}.jpg", work / f"{i}.mp3", work / f"{i}.mp4"
+        img, mp3, clip = work / f"{i}.jpg", audio_files[i], work / f"{i}.mp4"
         kind = fetch_image(story, s, img)
-        asyncio.run(tts(s["text"], mp3))
         dur = duration(mp3) + 0.15
         make_clip(img, kind, i, dur, clip)
         items.append({"text": s["text"], "dur": dur, "clip": clip, "mp3": mp3})
