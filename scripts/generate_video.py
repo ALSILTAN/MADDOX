@@ -1,7 +1,7 @@
 """يخترع قصة، يحوّلها لفيديو Short عمودي (صوت + صور + ترجمة)، ويرفعها على يوتيوب.
 
 المتطلبات (في GitHub Actions بتتثبت تلقائي): ffmpeg, edge-tts, requests, google-api-python-client
-المفاتيح (Secrets): GEMINI_API_KEY, PEXELS_API_KEY, YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN
+المفاتيح (Secrets): GEMINI_API_KEY, PIXABAY_API_KEY, YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN
 """
 import asyncio
 import datetime
@@ -83,22 +83,27 @@ def make_story(past_titles, hot_keywords):
 
 # ---------------------------------------------------------------- 2) الصور
 def fetch_image(term, dest):
-    r = requests.get(
-        "https://api.pexels.com/v1/search",
-        headers={"Authorization": os.environ["PEXELS_API_KEY"]},
-        params={"query": term, "orientation": "portrait", "per_page": 15},
-        timeout=30,
-    ).json()
-    photos = r.get("photos") or []
-    if not photos:  # احتياطي: كلمة عامة
+    key = os.environ["PIXABAY_API_KEY"]
+
+    def search(q):
         r = requests.get(
-            "https://api.pexels.com/v1/search",
-            headers={"Authorization": os.environ["PEXELS_API_KEY"]},
-            params={"query": "dark mystery night", "orientation": "portrait", "per_page": 15},
+            "https://pixabay.com/api/",
+            params={
+                "key": key,
+                "q": q,
+                "image_type": "photo",
+                "orientation": "vertical",
+                "safesearch": "true",
+                "per_page": 20,
+                "min_width": 700,
+            },
             timeout=30,
-        ).json()
-        photos = r["photos"]
-    url = random.choice(photos[:8])["src"]["large2x"]
+        )
+        r.raise_for_status()
+        return r.json().get("hits") or []
+
+    hits = search(term) or search("dark mystery night")  # احتياطي: كلمة عامة
+    url = random.choice(hits[:10])["largeImageURL"]
     dest.write_bytes(requests.get(url, timeout=60).content)
 
 
