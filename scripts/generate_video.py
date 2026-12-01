@@ -19,7 +19,7 @@ from googleapiclient.http import MediaFileUpload
 
 from common import load, save, youtube
 
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "")  # اتركه فاضي ليختار أحدث Flash تلقائيًا
 VOICE = os.environ.get("TTS_VOICE", "ar-SA-HamedNeural")
 PRIVACY = os.environ.get("PRIVACY", "public")  # public | unlisted | private
 W, H, FPS = 1080, 1920, 30
@@ -48,6 +48,65 @@ def duration(path):
 
 
 # ---------------------------------------------------------------- 1) القصة
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+SKIP = ("lite", "image", "tts", "live", "audio", "embedding", "vision", "robotics",
+        "computer", "customtools", "thinking", "exp", "learnlm")
+
+
+def candidate_models():
+    """يسأل جوجل عن الموديلات المتاحة ويرتب Flash من الأحدث للأقدم."""
+    key = os.environ["GEMINI_API_KEY"]
+    names = [GEMINI_MODEL] if GEMINI_MODEL else []
+    found = []
+    try:
+        r = requests.get(f"{GEMINI_BASE}/models", params={"key": key, "pageSize": 200}, timeout=30)
+        r.raise_for_status()
+        for m in r.json().get("models", []):
+            n = m["name"].split("/")[-1]
+            if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in n \
+                    and not any(s in n for s in SKIP):
+                found.append(n)
+    except Exception as e:
+        print("تعذر جلب قائمة الموديلات:", e)
+
+    def version(n):
+        nums = re.findall(r"\d+(?:\.\d+)?", n)
+        return float(nums[0]) if nums else 0.0
+
+    stable = sorted([n for n in found if "preview" not in n], key=version, reverse=True)
+    preview = sorted([n for n in found if "preview" in n], key=version, reverse=True)
+    names += stable + preview + ["gemini-flash-latest"]
+    seen, out = set(), []
+    for n in names:
+        if n not in seen:
+            seen.add(n)
+            out.append(n)
+    return out
+
+
+def call_gemini(prompt):
+    last = None
+    for model in candidate_models():
+        try:
+            r = requests.post(
+                f"{GEMINI_BASE}/models/{model}:generateContent",
+                params={"key": os.environ["GEMINI_API_KEY"]},
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
+                },
+                timeout=120,
+            )
+            r.raise_for_status()
+            text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            print("الموديل المستخدم:", model)
+            return text
+        except Exception as e:
+            print(f"فشل الموديل {model}: {e}")
+            last = e
+    raise RuntimeError(f"كل موديلات Gemini فشلت، آخر خطأ: {last}")
+
+
 def make_story(past_titles, hot_keywords):
     genre = random.choice(GENRES)
     kws = random.sample(hot_keywords, min(5, len(hot_keywords))) if hot_keywords else []
@@ -65,17 +124,8 @@ def make_story(past_titles, hot_keywords):
   "tags": ["قصص", "..."],
   "sentences": [{{"text": "الجملة", "search": "english visual term"}}]}}"""
 
-    r = requests.post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
-        params={"key": os.environ["GEMINI_API_KEY"]},
-        json={
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"responseMimeType": "application/json", "temperature": 1.0},
-        },
-        timeout=120,
-    )
-    r.raise_for_status()
-    text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+    text = call_gemini(prompt)
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
     story = json.loads(text)
     assert len(story["sentences"]) >= 5, "القصة قصيرة جدًا"
     return story
