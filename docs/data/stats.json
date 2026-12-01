@@ -3,17 +3,27 @@
     "title": "x_z_e_k_o_x",
     "subscribers": 28,
     "views": 674,
-    "videos": 4,
-    "updated": "2026-12-01T05:39:47.599018Z"
+    "videos": 5,
+    "updated": "2026-12-01T13:57:07.397618Z"
   },
   "videos": [
+    {
+      "id": "IyheY5agGfE",
+      "title": "سر الصوت المرعب تحت السرير",
+      "published": "2026-12-01T05:51:25Z",
+      "thumb": "https://i.ytimg.com/vi/IyheY5agGfE/mqdefault.jpg",
+      "privacy": "public",
+      "views": 4,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "CQgRZQPxmys",
       "title": "سر النافذة المضيئة وسينما الحارة",
       "published": "2026-12-01T05:37:56Z",
       "thumb": "https://i.ytimg.com/vi/CQgRZQPxmys/mqdefault.jpg",
       "privacy": "public",
-      "views": 1,
+      "views": 6,
       "likes": 0,
       "comments": 0
     },
@@ -23,7 +33,7 @@
       "published": "2026-12-01T05:13:11Z",
       "thumb": "https://i.ytimg.com/vi/bzqkII73mME/mqdefault.jpg",
       "privacy": "public",
-      "views": 2,
+      "views": 7,
       "likes": 0,
       "comments": 0
     },
@@ -33,8 +43,8 @@
       "published": "2026-12-01T05:06:58Z",
       "thumb": "https://i.ytimg.com/vi/aVQ_kyRxmIY/mqdefault.jpg",
       "privacy": "public",
-      "views": 0,
-      "likes": 0,
+      "views": 18,
+      "likes": 3,
       "comments": 0
     },
     {
@@ -53,7 +63,7 @@
       "published": "2023-10-18T10:23:25Z",
       "thumb": "https://i.ytimg.com/vi/OLM0LmV3ffs/mqdefault.jpg",
       "privacy": "public",
-      "views": 643,
+      "views": 644,
       "likes": 11,
       "comments": 4
     }
