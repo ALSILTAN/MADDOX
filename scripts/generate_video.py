@@ -1,9 +1,13 @@
-"""يخترع قصة، يحوّلها لفيديو Short عمودي (صوت + صور + ترجمة)، ويرفعها على يوتيوب.
+"""يخترع قصة كرتون 3D بشخصيات ثابتة، يحوّلها لفيديو Short عمودي (صوت + صور + ترجمة)، ويرفعها على يوتيوب.
+
+الصور: Cloudflare Workers AI (FLUX.1 schnell) مجانًا. لو فشل أي مشهد يرجع لصورة Pixabay.
 
 المتطلبات (في GitHub Actions بتتثبت تلقائي): ffmpeg, edge-tts, requests, google-api-python-client
-المفاتيح (Secrets): GEMINI_API_KEY, PIXABAY_API_KEY, YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN
+المفاتيح (Secrets): GEMINI_API_KEY, CF_ACCOUNT_ID, CF_API_TOKEN, PIXABAY_API_KEY,
+                    YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN
 """
 import asyncio
+import base64
 import datetime
 import json
 import os
@@ -12,6 +16,7 @@ import random
 import re
 import subprocess
 import tempfile
+import time
 
 import edge_tts
 import requests
@@ -22,16 +27,23 @@ from common import load, save, youtube
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "")  # اتركه فاضي ليختار أحدث Flash تلقائيًا
 VOICE = os.environ.get("TTS_VOICE", "ar-SA-HamedNeural")
 PRIVACY = os.environ.get("PRIVACY", "public")  # public | unlisted | private
+CF_STEPS = int(os.environ.get("CF_STEPS", "6"))  # خطوات FLUX (4 أسرع وأرخص، 8 أعلى جودة)
 W, H, FPS = 1080, 1920, 30
 
+STYLE = (
+    "3D animated cartoon movie style, Pixar-like characters, soft warm cinematic lighting, "
+    "highly detailed, vibrant colors, shallow depth of field, Egyptian setting, "
+    "no text, no letters, no watermark"
+)
+
 GENRES = [
-    "قصة رعب قصيرة",
-    "قصة حقيقية غريبة",
     "قصة مؤثرة بعبرة",
-    "لغز وجريمة",
-    "قصة تشويق وغموض",
     "حكاية من التراث",
-    "قصة نهايتها صادمة",
+    "قصة مغامرة وتشويق مناسبة لكل الأعمار",
+    "قصة طريفة بنهاية مفاجئة",
+    "لغز بسيط بنهاية ذكية",
+    "قصة عن الصداقة والوفاء",
+    "قصة نهايتها صادمة بدون عنف",
 ]
 
 
@@ -110,19 +122,26 @@ def call_gemini(prompt):
 def make_story(past_titles, hot_keywords):
     genre = random.choice(GENRES)
     kws = random.sample(hot_keywords, min(5, len(hot_keywords))) if hot_keywords else []
-    prompt = f"""اكتب {genre} أصلية بالعربية الفصحى المبسطة لفيديو قصير مدته 45 إلى 55 ثانية (حوالي 120-140 كلمة).
+    prompt = f"""اكتب {genre} أصلية بالعربية الفصحى المبسطة لفيديو كرتون 3D قصير مدته 45 إلى 55 ثانية (حوالي 120-140 كلمة).
 القواعد:
 - أول جملة لازم تشد المشاهد فورًا (سؤال أو حدث غريب).
-- القصة كاملة بنهاية واضحة، بدون عنف مفرط أو محتوى غير لائق.
+- القصة كاملة بنهاية واضحة، بدون عنف أو محتوى غير لائق.
+- الشخصيات مصرية (2 إلى 3 شخصيات فقط).
 - قسّم القصة إلى 8-10 جمل قصيرة.
-- لكل جملة اكتب كلمة بحث بالإنجليزية (2-3 كلمات) تصف مشهدًا بصريًا مناسبًا لصورة عمودية.
+- characters: لكل شخصية وصف ثابت بالإنجليزية (العمر، الجنس، الشعر، لون البشرة، الملابس بالتفصيل، 20-30 كلمة)،
+  وهذا الوصف هو اللي هيتكرر في كل مشهد تظهر فيه الشخصية عشان شكلها يفضل ثابت.
+- لكل جملة:
+  scene: وصف المشهد بالإنجليزية (المكان، الفعل، تعبير الوجه، زاوية الكاميرا) في 15-25 كلمة، بدون أسماء شخصيات.
+  chars: أسماء الشخصيات اللي في المشهد (من characters).
+  search: كلمة بحث بالإنجليزية (2-3 كلمات) لصورة احتياطية.
 - استلهم من كلمات البحث الرائجة دي لو مناسبة: {', '.join(kws) or 'لا يوجد'}.
 - لا تكرر هذه العناوين السابقة: {', '.join(past_titles[-30:]) or 'لا يوجد'}.
 أرجع JSON فقط بالشكل:
 {{"title": "عنوان جذاب أقل من 70 حرف",
   "description": "وصف قصير من سطرين",
   "tags": ["قصص", "..."],
-  "sentences": [{{"text": "الجملة", "search": "english visual term"}}]}}"""
+  "characters": [{{"name": "Ahmed", "look": "english fixed description"}}],
+  "sentences": [{{"text": "الجملة", "scene": "english scene", "chars": ["Ahmed"], "search": "english term"}}]}}"""
 
     text = call_gemini(prompt)
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
@@ -132,7 +151,45 @@ def make_story(past_titles, hot_keywords):
 
 
 # ---------------------------------------------------------------- 2) الصور
-def fetch_image(term, dest):
+def build_image_prompt(story, s):
+    looks = {c["name"]: c["look"] for c in story.get("characters", []) if "name" in c and "look" in c}
+    names = [n for n in s.get("chars", []) if n in looks]
+    people = " ".join(f"{looks[n]}." for n in names)
+    prompt = f"{STYLE}. {people} Scene: {s.get('scene', s['search'])}. Centered composition."
+    return prompt[:1900]  # حد Cloudflare للبرومبت 2048 حرف
+
+
+def cf_image(prompt, dest):
+    """يولّد صورة من Cloudflare FLUX. يرمي خطأ لو فشل."""
+    acc, token = os.environ.get("CF_ACCOUNT_ID"), os.environ.get("CF_API_TOKEN")
+    if not acc or not token:
+        raise RuntimeError("CF_ACCOUNT_ID أو CF_API_TOKEN مش موجودين")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    last = None
+    for attempt in range(3):
+        try:
+            r = requests.post(
+                url,
+                headers={"Authorization": f"Bearer {token}"},
+                json={"prompt": prompt, "steps": CF_STEPS},
+                timeout=120,
+            )
+            if r.headers.get("content-type", "").startswith("image"):
+                dest.write_bytes(r.content)
+                return
+            r.raise_for_status()
+            data = r.json()
+            img = data["result"]["image"]
+            dest.write_bytes(base64.b64decode(img))
+            return
+        except Exception as e:
+            last = e
+            if attempt < 2:
+                time.sleep(4 * (attempt + 1))
+    raise RuntimeError(f"Cloudflare فشل: {last}")
+
+
+def pixabay_image(term, dest):
     key = os.environ["PIXABAY_API_KEY"]
 
     def search(q):
@@ -155,6 +212,17 @@ def fetch_image(term, dest):
     hits = search(term) or search("dark mystery night")  # احتياطي: كلمة عامة
     url = random.choice(hits[:10])["largeImageURL"]
     dest.write_bytes(requests.get(url, timeout=60).content)
+
+
+def fetch_image(story, s, dest):
+    """يرجّع 'ai' لو الصورة من الذكاء الاصطناعي (مربعة) أو 'photo' لو من Pixabay (عمودية)."""
+    try:
+        cf_image(build_image_prompt(story, s), dest)
+        return "ai"
+    except Exception as e:
+        print("رجوع لـ Pixabay:", e)
+        pixabay_image(s["search"], dest)
+        return "photo"
 
 
 # ---------------------------------------------------------------- 3) الصوت
@@ -190,16 +258,15 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 
 
 # ---------------------------------------------------------------- 5) التجميع
-def build_video(story, work):
-    items = []
-    for i, s in enumerate(story["sentences"]):
-        img, mp3, clip = work / f"{i}.jpg", work / f"{i}.mp3", work / f"{i}.mp4"
-        fetch_image(s["search"], img)
-        asyncio.run(tts(s["text"], mp3))
-        dur = duration(mp3) + 0.15
-        frames = int(dur * FPS) + 1
-        zoom_in = i % 2 == 0
-        z = "min(zoom+0.0006,1.15)" if zoom_in else "if(eq(on,0),1.15,max(zoom-0.0006,1.0))"
+def zoom_expr(i):
+    return "min(zoom+0.0006,1.15)" if i % 2 == 0 else "if(eq(on,0),1.15,max(zoom-0.0006,1.0))"
+
+
+def make_clip(img, kind, i, dur, clip):
+    frames = int(dur * FPS) + 1
+    z = zoom_expr(i)
+    if kind == "photo":
+        # صورة عمودية: تملا الشاشة كلها
         run([
             "ffmpeg", "-y", "-loop", "1", "-i", str(img), "-t", f"{dur:.2f}",
             "-vf",
@@ -208,6 +275,31 @@ def build_video(story, work):
             f"eq=brightness=-0.12,format=yuv420p",
             "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", str(clip),
         ])
+    else:
+        # صورة الذكاء الاصطناعي (مربعة): في النص فوق خلفية نفس الصورة مموهة
+        fc = (
+            f"[0:v]split=2[bg][fg];"
+            f"[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+            f"boxblur=30:5,eq=brightness=-0.15[b];"
+            f"[fg]scale=1620:1620,"
+            f"zoompan=z='{z}':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{W}:fps={FPS}[f];"
+            f"[b][f]overlay=0:180,format=yuv420p[v]"
+        )
+        run([
+            "ffmpeg", "-y", "-loop", "1", "-i", str(img), "-t", f"{dur:.2f}",
+            "-filter_complex", fc, "-map", "[v]",
+            "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", str(clip),
+        ])
+
+
+def build_video(story, work):
+    items = []
+    for i, s in enumerate(story["sentences"]):
+        img, mp3, clip = work / f"{i}.jpg", work / f"{i}.mp3", work / f"{i}.mp4"
+        kind = fetch_image(story, s, img)
+        asyncio.run(tts(s["text"], mp3))
+        dur = duration(mp3) + 0.15
+        make_clip(img, kind, i, dur, clip)
         items.append({"text": s["text"], "dur": dur, "clip": clip, "mp3": mp3})
 
     (work / "clips.txt").write_text("".join(f"file '{it['clip']}'\n" for it in items))
@@ -234,7 +326,7 @@ def upload(path, story):
     body = {
         "snippet": {
             "title": story["title"][:95],
-            "description": story["description"] + "\n\n#Shorts #قصص",
+            "description": story["description"] + "\n\n#Shorts #قصص #كرتون",
             "tags": tags,
             "categoryId": "24",
             "defaultLanguage": "ar",
