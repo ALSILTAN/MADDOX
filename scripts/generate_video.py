@@ -25,7 +25,7 @@ from googleapiclient.http import MediaFileUpload
 from common import load, save, youtube
 
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "")  # اتركه فاضي ليختار أحدث Flash تلقائيًا
-VOICE = os.environ.get("TTS_VOICE", "ar-SA-HamedNeural")
+VOICE = os.environ.get("TTS_VOICE", "ar-EG-ShakirNeural")  # مصري: ar-EG-ShakirNeural (راجل) | ar-EG-SalmaNeural (ست)
 PRIVACY = os.environ.get("PRIVACY", "public")  # public | unlisted | private
 CF_STEPS = int(os.environ.get("CF_STEPS", "6"))  # خطوات FLUX (4 أسرع وأرخص، 8 أعلى جودة)
 W, H, FPS = 1080, 1920, 30
@@ -122,8 +122,10 @@ def call_gemini(prompt):
 def make_story(past_titles, hot_keywords):
     genre = random.choice(GENRES)
     kws = random.sample(hot_keywords, min(5, len(hot_keywords))) if hot_keywords else []
-    prompt = f"""اكتب {genre} أصلية بالعربية الفصحى المبسطة لفيديو كرتون 3D قصير مدته 45 إلى 55 ثانية (حوالي 120-140 كلمة).
+    prompt = f"""اكتب {genre} أصلية بالعامية المصرية لفيديو كرتون 3D قصير مدته 45 إلى 55 ثانية (حوالي 120-140 كلمة).
 القواعد:
+- اللغة: عامية مصرية طبيعية 100% زي حكواتي مصري بيحكي لصحابه (مثلًا: "كان فيه واحد اسمه..."، "فجأة لقى...")، من غير كلمات فصحى ثقيلة.
+- الأسلوب: جمل قصيرة وسهلة النطق، وبدون رموز أو إيموجي أو أقواس.
 - أول جملة لازم تشد المشاهد فورًا (سؤال أو حدث غريب).
 - القصة كاملة بنهاية واضحة، بدون عنف أو محتوى غير لائق.
 - الشخصيات مصرية (2 إلى 3 شخصيات فقط).
