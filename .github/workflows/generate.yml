@@ -1,13 +1,12 @@
 name: generate-video
 
-# الجدول اليومي بتوقيت UTC (القاهرة = UTC+2 شتاءً / UTC+3 صيفًا):
-#   07:00  Short
-#   13:00  حلقة المسلسل الطويلة
-#   19:00  Short
+# الجدول بتوقيت UTC (القاهرة = UTC+2 شتاءً / UTC+3 صيفًا):
+#   13:00  حلقة المسلسل الطويلة (كل يومين)
+#   19:00  Short واحد (21:00 بتوقيت القاهرة شتاءً)
+# لو غيرت نص أي cron هنا، غيّره كمان في شرط MODE تحت.
 on:
   schedule:
-    - cron: "0 7 * * *"
-    - cron: "0 13 * * *"
+    - cron: "0 13 */2 * *"
     - cron: "0 19 * * *"
   workflow_dispatch:
     inputs:
@@ -61,7 +60,9 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
-          MODE: ${{ github.event.inputs.mode || (github.event.schedule == '0 13 * * *' && 'series' || 'short') }}
+          MODE: ${{ github.event.inputs.mode || (github.event.schedule == '0 13 */2 * *' && 'series' || 'short') }}
+          # الجدول التلقائي: Short واحد في اليوم كحد أقصى. التشغيل اليدوي: بدون حد (0).
+          MAX_SHORTS_PER_DAY: ${{ github.event.inputs.mode && '0' || '1' }}
         run: python generate_video.py
       - name: Commit log
         run: |
