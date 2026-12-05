@@ -48,9 +48,9 @@ FORMATS = {
 }
 
 STYLE = (
-    "3D animated cartoon movie style, Pixar-like characters, soft warm cinematic lighting, "
-    "highly detailed, vibrant colors, shallow depth of field, Egyptian setting, "
-    "no text, no letters, no watermark"
+    "3D animated Pixar-style movie still, expressive large eyes, detailed emotional facial expression, "
+    "soft cinematic low-key lighting with warm lamp glow, realistic fabric and skin shading, "
+    "shallow depth of field, Egyptian setting, no text, no letters, no watermark"
 )
 
 GENRES = [
@@ -155,7 +155,7 @@ def make_story(past_titles, hot_keywords):
 - characters: لكل شخصية وصف ثابت بالإنجليزية (العمر، الجنس، الشعر، لون البشرة، الملابس بالتفصيل، 20-30 كلمة)،
   وهذا الوصف هو اللي هيتكرر في كل مشهد تظهر فيه الشخصية عشان شكلها يفضل ثابت.
 - لكل جملة:
-  scene: وصف المشهد بالإنجليزية (المكان، الفعل، تعبير الوجه، زاوية الكاميرا) في 15-25 كلمة، بدون أسماء شخصيات.
+  scene: وصف المشهد بالإنجليزية في 15-25 كلمة، بدون أسماء شخصيات، ويبدأ بنوع اللقطة (close-up أو medium shot أو wide shot) ثم المكان والإضاءة والفعل وتعبير الوجه والإحساس بوضوح (مثلًا tearful, worried, smiling softly)، ونوّع نوع اللقطة بين الجمل.
   chars: أسماء الشخصيات اللي في المشهد (من characters).
   search: كلمة بحث بالإنجليزية (2-3 كلمات) لصورة احتياطية.
 - استلهم من كلمات البحث الرائجة دي لو مناسبة: {', '.join(kws) or 'لا يوجد'}.
@@ -591,7 +591,7 @@ def make_episode(series):
 - {'دي الحلقة الأخيرة: اختم الحكاية بنهاية واضحة ومرضية.' if final else 'اختم الحلقة بتشويق (cliffhanger) يخلّي المشاهد يستنى الحلقة الجاية.'}
 - قسّم الحلقة لـ 8 إلى 10 فقرات، كل فقرة 3 إلى 5 جمل قصيرة سهلة النطق.
 - لكل جملة:
-  scene: وصف المشهد بالإنجليزية (المكان، الفعل، تعبير الوجه، زاوية الكاميرا) في 15-25 كلمة، بدون أسماء شخصيات.
+  scene: وصف المشهد بالإنجليزية في 15-25 كلمة، بدون أسماء شخصيات، ويبدأ بنوع اللقطة (close-up أو medium shot أو wide shot) ثم المكان والإضاءة والفعل وتعبير الوجه والإحساس بوضوح (مثلًا tearful, worried, smiling softly)، ونوّع نوع اللقطة بين الجمل.
   chars: أسماء الشخصيات اللي في المشهد (من القايمة فوق).
   search: كلمة بحث بالإنجليزية (2-3 كلمات) لصورة احتياطية.
 - لو في شخصية جديدة صغيرة اكتبها في new_characters بنفس طريقة الوصف الثابت.
