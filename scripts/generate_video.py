@@ -1,8 +1,12 @@
-"""يخترع قصة كرتون 3D بشخصيات ثابتة، يحوّلها لفيديو Short عمودي (صوت + صور + ترجمة)، ويرفعها على يوتيوب.
+"""يخترع فيديوهات كرتون 3D ويرفعها على يوتيوب.
 
-الصور: Cloudflare Workers AI (FLUX.1 schnell) مجانًا. لو فشل أي مشهد يرجع لصورة Pixabay.
+MODE=short  : فيديو Short عمودي واحد (1080x1920).
+MODE=series : حلقة واحدة من مسلسل مستمر، فيديو طويل أفقي (1920x1080).
+              حالة المسلسل (الشخصيات وملخصات الحلقات) محفوظة في docs/data/series.json.
 
-المتطلبات (في GitHub Actions بتتثبت تلقائي): ffmpeg, edge-tts, requests, google-api-python-client
+الصور: Cloudflare Workers AI (FLUX.1 schnell). لو فشل أي مشهد يرجع لصورة Pixabay.
+الصوت: Gemini TTS (مصري). لو فشل يرجع لـ edge-tts.
+
 المفاتيح (Secrets): GEMINI_API_KEY, CF_ACCOUNT_ID, CF_API_TOKEN, PIXABAY_API_KEY,
                     YT_CLIENT_ID, YT_CLIENT_SECRET, YT_REFRESH_TOKEN
 """
@@ -24,16 +28,24 @@ from googleapiclient.http import MediaFileUpload
 
 from common import load, save, youtube
 
+MODE = os.environ.get("MODE", "short")  # short | series
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "")  # اتركه فاضي ليختار أحدث Flash تلقائيًا
-VOICE = os.environ.get("TTS_VOICE", "ar-EG-ShakirNeural")  # مصري: ar-EG-ShakirNeural (راجل) | ar-EG-SalmaNeural (ست)
+VOICE = os.environ.get("TTS_VOICE", "ar-EG-ShakirNeural")  # بديل edge-tts: ar-EG-ShakirNeural | ar-EG-SalmaNeural
 PRIVACY = os.environ.get("PRIVACY", "public")  # public | unlisted | private
-USE_GEMINI_TTS = os.environ.get("USE_GEMINI_TTS", "1") == "1"  # صوت Gemini المصري (أفضل من edge-tts)
+USE_GEMINI_TTS = os.environ.get("USE_GEMINI_TTS", "1") == "1"
 GEMINI_TTS_MODELS = [m.strip() for m in os.environ.get(
     "GEMINI_TTS_MODELS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts").split(",") if m.strip()]
 GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "")  # اتركه فاضي ليختار صوت مصري تلقائيًا
 GEMINI_TTS_STYLE = os.environ.get("GEMINI_TTS_STYLE", "warm and engaging storyteller, natural pace")
 CF_STEPS = int(os.environ.get("CF_STEPS", "6"))  # خطوات FLUX (4 أسرع وأرخص، 8 أعلى جودة)
-W, H, FPS = 1080, 1920, 30
+SERIES_EPISODES = int(os.environ.get("SERIES_EPISODES", "8"))  # عدد حلقات كل مسلسل
+
+FORMATS = {
+    "short": {"name": "short", "W": 1080, "H": 1920, "FPS": 30, "font": 78, "margin_v": 420, "margin_lr": 80,
+              "layout": "blur"},
+    "long": {"name": "long", "W": 1920, "H": 1080, "FPS": 24, "font": 60, "margin_v": 60, "margin_lr": 160,
+             "layout": "cover"},
+}
 
 STYLE = (
     "3D animated cartoon movie style, Pixar-like characters, soft warm cinematic lighting, "
@@ -51,10 +63,23 @@ GENRES = [
     "قصة نهايتها صادمة بدون عنف",
 ]
 
+SERIES_GENRES = [
+    "مغامرة وكنز وألغاز",
+    "لغز غامض في حارة مصرية",
+    "رحلة عبر الزمن في مصر القديمة",
+    "دراما عائلية مؤثرة فيها تشويق",
+    "مغامرة أصدقاء في مدينة قديمة",
+]
+
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+SKIP = ("lite", "image", "tts", "live", "audio", "embedding", "vision", "robotics",
+        "computer", "customtools", "thinking", "exp", "learnlm")
+ACTIVE_VOICE = VOICE
+VOICE_FALLBACKS = ["ar-EG-ShakirNeural", "ar-EG-SalmaNeural", "ar-SA-HamedNeural"]
+_TTS_STATE = {"model": None, "voice": None}
 
 def run(cmd):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-
 
 def duration(path):
     out = subprocess.check_output(
@@ -63,13 +88,7 @@ def duration(path):
     )
     return float(out.strip())
 
-
-# ---------------------------------------------------------------- 1) القصة
-GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
-SKIP = ("lite", "image", "tts", "live", "audio", "embedding", "vision", "robotics",
-        "computer", "customtools", "thinking", "exp", "learnlm")
-
-
+# ---------------------------------------------------------------- القصة
 def candidate_models():
     """يسأل جوجل عن الموديلات المتاحة ويرتب Flash من الأحدث للأقدم."""
     key = os.environ["GEMINI_API_KEY"]
@@ -100,7 +119,6 @@ def candidate_models():
             out.append(n)
     return out
 
-
 def call_gemini(prompt):
     last = None
     for model in candidate_models():
@@ -122,7 +140,6 @@ def call_gemini(prompt):
             print(f"فشل الموديل {model}: {e}")
             last = e
     raise RuntimeError(f"كل موديلات Gemini فشلت، آخر خطأ: {last}")
-
 
 def make_story(past_titles, hot_keywords):
     genre = random.choice(GENRES)
@@ -157,13 +174,51 @@ def make_story(past_titles, hot_keywords):
     return story
 
 
-# ---------------------------------------------------------------- 2) الصور
-def build_image_prompt(story, s):
+# ---------------------------------------------------------------- الصور
+def build_image_prompt(story, s, fmt):
     looks = {c["name"]: c["look"] for c in story.get("characters", []) if "name" in c and "look" in c}
     names = [n for n in s.get("chars", []) if n in looks]
     people = " ".join(f"{looks[n]}." for n in names)
-    prompt = f"{STYLE}. {people} Scene: {s.get('scene', s['search'])}. Centered composition."
+    comp = ("Wide cinematic 16:9 composition, subject centered in frame."
+            if fmt["name"] == "long" else "Centered composition.")
+    prompt = f"{STYLE}. {people} Scene: {s.get('scene', s['search'])}. {comp}"
     return prompt[:1900]  # حد Cloudflare للبرومبت 2048 حرف
+
+
+def pixabay_image(term, dest, orientation="vertical"):
+    key = os.environ["PIXABAY_API_KEY"]
+
+    def search(q):
+        r = requests.get(
+            "https://pixabay.com/api/",
+            params={
+                "key": key,
+                "q": q,
+                "image_type": "photo",
+                "orientation": orientation,
+                "safesearch": "true",
+                "per_page": 20,
+                "min_width": 700,
+            },
+            timeout=30,
+        )
+        r.raise_for_status()
+        return r.json().get("hits") or []
+
+    hits = search(term) or search("dark mystery night")  # احتياطي: كلمة عامة
+    url = random.choice(hits[:10])["largeImageURL"]
+    dest.write_bytes(requests.get(url, timeout=60).content)
+
+
+def fetch_image(story, s, dest, fmt):
+    """يرجّع 'ai' لو الصورة من الذكاء الاصطناعي أو 'photo' لو من Pixabay."""
+    try:
+        cf_image(build_image_prompt(story, s, fmt), dest)
+        return "ai"
+    except Exception as e:
+        print("رجوع لـ Pixabay:", e)
+        pixabay_image(s["search"], dest, "horizontal" if fmt["name"] == "long" else "vertical")
+        return "photo"
 
 
 def cf_image(prompt, dest):
@@ -195,58 +250,15 @@ def cf_image(prompt, dest):
                 time.sleep(4 * (attempt + 1))
     raise RuntimeError(f"Cloudflare فشل: {last}")
 
-
-def pixabay_image(term, dest):
-    key = os.environ["PIXABAY_API_KEY"]
-
-    def search(q):
-        r = requests.get(
-            "https://pixabay.com/api/",
-            params={
-                "key": key,
-                "q": q,
-                "image_type": "photo",
-                "orientation": "vertical",
-                "safesearch": "true",
-                "per_page": 20,
-                "min_width": 700,
-            },
-            timeout=30,
-        )
-        r.raise_for_status()
-        return r.json().get("hits") or []
-
-    hits = search(term) or search("dark mystery night")  # احتياطي: كلمة عامة
-    url = random.choice(hits[:10])["largeImageURL"]
-    dest.write_bytes(requests.get(url, timeout=60).content)
-
-
-def fetch_image(story, s, dest):
-    """يرجّع 'ai' لو الصورة من الذكاء الاصطناعي (مربعة) أو 'photo' لو من Pixabay (عمودية)."""
-    try:
-        cf_image(build_image_prompt(story, s), dest)
-        return "ai"
-    except Exception as e:
-        print("رجوع لـ Pixabay:", e)
-        pixabay_image(s["search"], dest)
-        return "photo"
-
-
-# ---------------------------------------------------------------- 3) الصوت
-ACTIVE_VOICE = VOICE
-VOICE_FALLBACKS = ["ar-EG-ShakirNeural", "ar-EG-SalmaNeural", "ar-SA-HamedNeural"]
-
-
+# ---------------------------------------------------------------- الصوت
 def clean_text(text):
     """يشيل الرموز اللي ممكن تبوّظ النطق أو تخلي الخدمة تقفل الاتصال."""
     text = re.sub(r"[*#_`~<>\[\]{}|\\]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text or "."
 
-
 async def _tts_once(text, voice, dest):
     await edge_tts.Communicate(clean_text(text), voice, rate="+0%").save(str(dest))
-
 
 async def tts(text, dest):
     last = None
@@ -261,10 +273,6 @@ async def tts(text, dest):
             print(f"فشل الصوت (محاولة {attempt + 1}/4): {e}")
             await asyncio.sleep(3 * (attempt + 1))
     raise RuntimeError(f"edge-tts فشل بعد 4 محاولات: {last}")
-
-
-_TTS_STATE = {"model": None, "voice": None}
-
 
 def gemini_pick_voice():
     """يختار صوت مصري من مكتبة أصوات Gemini (أو الصوت اللي حددته في GEMINI_TTS_VOICE)."""
@@ -290,7 +298,6 @@ def gemini_pick_voice():
     _TTS_STATE["voice"] = voice
     print("صوت Gemini:", voice)
     return voice
-
 
 def _gemini_tts_request(model, text, voice, dest):
     body = {
@@ -336,7 +343,6 @@ def _gemini_tts_request(model, text, voice, dest):
         return
     raise RuntimeError(f"Gemini TTS مشغول/محدود: {last}")
 
-
 def gemini_tts(text, voice, dest):
     models = [_TTS_STATE["model"]] if _TTS_STATE["model"] else GEMINI_TTS_MODELS
     last = None
@@ -349,32 +355,6 @@ def gemini_tts(text, voice, dest):
             print(f"موديل الصوت {m} فشل: {e}")
             last = e
     raise RuntimeError(f"كل موديلات Gemini TTS فشلت: {last}")
-
-
-def make_audio(story, work):
-    """يرجّع قايمة ملفات صوت (واحد لكل جملة). يجرّب Gemini TTS الأول وبعدين edge-tts."""
-    sents = story["sentences"]
-    if USE_GEMINI_TTS:
-        try:
-            voice = gemini_pick_voice()
-            paths = []
-            for i, s in enumerate(sents):
-                p = work / f"{i}.wav"
-                gemini_tts(s["text"], voice, p)
-                paths.append(p)
-            print("محرك الصوت: Gemini TTS")
-            return paths
-        except Exception as e:
-            print("Gemini TTS فشل، رجوع لـ edge-tts:", e)
-    pick_voice(work)
-    paths = []
-    for i, s in enumerate(sents):
-        p = work / f"{i}.mp3"
-        asyncio.run(tts(s["text"], p))
-        paths.append(p)
-    print("محرك الصوت: edge-tts")
-    return paths
-
 
 def pick_voice(work):
     """يجرّب الأصوات بالترتيب (الصوت المطلوب أولًا) ويثبّت أول صوت يشتغل لكل الفيديو."""
@@ -397,22 +377,49 @@ def pick_voice(work):
     raise RuntimeError("كل أصوات edge-tts فشلت من السيرفر ده")
 
 
-# ---------------------------------------------------------------- 4) الترجمة (ASS)
+def make_audio(texts, work):
+    """texts: قايمة نصوص (فقرة لكل عنصر). يرجّع ملف صوت لكل فقرة. Gemini TTS الأول وبعدين edge-tts."""
+    if USE_GEMINI_TTS:
+        try:
+            voice = gemini_pick_voice()
+            paths = []
+            for i, t in enumerate(texts):
+                p = work / f"a{i}.wav"
+                gemini_tts(t, voice, p)
+                paths.append(p)
+            print("محرك الصوت: Gemini TTS")
+            return paths
+        except Exception as e:
+            print("Gemini TTS فشل، رجوع لـ edge-tts:", e)
+    pick_voice(work)
+    paths = []
+    for i, t in enumerate(texts):
+        p = work / f"a{i}.mp3"
+        asyncio.run(tts(t, p))
+        paths.append(p)
+    print("محرك الصوت: edge-tts")
+    return paths
+
+
 def ts(t):
     h, m = int(t // 3600), int(t % 3600 // 60)
     return f"{h}:{m:02d}:{t % 60:05.2f}"
 
+def zoom_expr(i):
+    return "min(zoom+0.0006,1.15)" if i % 2 == 0 else "if(eq(on,0),1.15,max(zoom-0.0006,1.0))"
 
-def write_ass(items, path):
+
+# ---------------------------------------------------------------- الترجمة (ASS)
+def write_ass(items, path, fmt):
     head = f"""[Script Info]
 ScriptType: v4.00+
-PlayResX: {W}
-PlayResY: {H}
+PlayResX: {fmt['W']}
+PlayResY: {fmt['H']}
 WrapStyle: 0
 
 [V4+ Styles]
 Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
-Style: Default,Noto Naskh Arabic,78,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,2,2,80,80,420,1
+Style: Default,Noto Naskh Arabic,{fmt['font']},&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,6,2,2,{fmt['margin_lr']},{fmt['margin_lr']},{fmt['margin_v']},1
 
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
@@ -424,55 +431,89 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
     path.write_text(head + "\n".join(lines), encoding="utf-8")
 
 
-# ---------------------------------------------------------------- 5) التجميع
-def zoom_expr(i):
-    return "min(zoom+0.0006,1.15)" if i % 2 == 0 else "if(eq(on,0),1.15,max(zoom-0.0006,1.0))"
+# ---------------------------------------------------------------- التجميع
+def image_size(path):
+    out = subprocess.check_output(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+         "-of", "csv=p=0:s=x", str(path)]
+    ).decode().strip()
+    w, h = out.split("x")
+    return int(w), int(h)
 
 
-def make_clip(img, kind, i, dur, clip):
-    frames = int(dur * FPS) + 1
+def make_clip(img, kind, i, nframes, clip, fmt):
+    """كليب بحركة كاميرا بسيطة، عدد فريماته نفس nframes بالظبط."""
+    W, H, FPS = fmt["W"], fmt["H"], fmt["FPS"]
     z = zoom_expr(i)
-    if kind == "photo":
-        # صورة عمودية: تملا الشاشة كلها
-        run([
-            "ffmpeg", "-y", "-loop", "1", "-i", str(img), "-t", f"{dur:.2f}",
-            "-vf",
-            f"scale=1350:2400:force_original_aspect_ratio=increase,crop=1350:2400,"
-            f"zoompan=z='{z}':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},"
-            f"eq=brightness=-0.12,format=yuv420p",
-            "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", str(clip),
-        ])
+    layout = "cover" if (kind == "photo" or fmt["layout"] == "cover") else "blur"
+    fh = 0
+    if layout == "blur":
+        iw, ih = image_size(img)
+        fh = int(round(W * ih / iw)) // 2 * 2
+        if fh > H or fh < 2:
+            layout = "cover"
+    enc = ["-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", str(clip)]
+    if layout == "cover":
+        sw, sh = int(W * 1.25) // 2 * 2, int(H * 1.25) // 2 * 2
+        bright = "-0.12" if kind == "photo" else "-0.05"
+        vf = (
+            f"scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},"
+            f"zoompan=z='{z}':d={nframes}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},"
+            f"eq=brightness={bright},format=yuv420p"
+        )
+        run(["ffmpeg", "-y", "-loop", "1", "-i", str(img), "-frames:v", str(nframes), "-vf", vf] + enc)
     else:
-        # صورة الذكاء الاصطناعي (مربعة): في النص فوق خلفية نفس الصورة مموهة
+        # صورة الذكاء الاصطناعي في النص فوق خلفية نفس الصورة مموهة (للفيديو العمودي)
+        bw, bh = int(W * 1.5) // 2 * 2, int(fh * 1.5) // 2 * 2
+        y = max(0, (H - fh) // 2 - 240)
         fc = (
             f"[0:v]split=2[bg][fg];"
             f"[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
             f"boxblur=30:5,eq=brightness=-0.15[b];"
-            f"[fg]scale=1620:1620,"
-            f"zoompan=z='{z}':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{W}:fps={FPS}[f];"
-            f"[b][f]overlay=0:180,format=yuv420p[v]"
+            f"[fg]scale={bw}:{bh},"
+            f"zoompan=z='{z}':d={nframes}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{fh}:fps={FPS}[f];"
+            f"[b][f]overlay=0:{y},format=yuv420p[v]"
         )
-        run([
-            "ffmpeg", "-y", "-loop", "1", "-i", str(img), "-t", f"{dur:.2f}",
-            "-filter_complex", fc, "-map", "[v]",
-            "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", str(clip),
-        ])
+        run(["ffmpeg", "-y", "-loop", "1", "-i", str(img), "-frames:v", str(nframes),
+             "-filter_complex", fc, "-map", "[v]"] + enc)
 
 
-def build_video(story, work):
-    audio_files = make_audio(story, work)
-    items = []
-    for i, s in enumerate(story["sentences"]):
-        img, mp3, clip = work / f"{i}.jpg", audio_files[i], work / f"{i}.mp4"
-        kind = fetch_image(story, s, img)
-        dur = duration(mp3) + 0.15
-        make_clip(img, kind, i, dur, clip)
-        items.append({"text": s["text"], "dur": dur, "clip": clip, "mp3": mp3})
+def build_video(story, work, fmt):
+    FPS = fmt["FPS"]
+    # نجمّع الجمل في فقرات: صوت واحد لكل فقرة، وصورة لكل جملة
+    groups, order = {}, []
+    for s in story["sentences"]:
+        k = s["para"]
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(s)
+    groups = [groups[k] for k in order]
 
-    (work / "clips.txt").write_text("".join(f"file '{it['clip']}'\n" for it in items))
-    (work / "audio.txt").write_text("".join(f"file '{it['mp3']}'\n" for it in items))
+    audio_files = make_audio([" ".join(s["text"] for s in g) for g in groups], work)
+
+    items, clips, k = [], [], 0
+    for g, apath in zip(groups, audio_files):
+        pdur = duration(apath)
+        total = max(len(g), round(pdur * FPS))
+        chars = [max(1, len(s["text"])) for s in g]
+        tot, cum, prev = sum(chars), 0, 0
+        for s, c in zip(g, chars):
+            cum += c
+            n = max(1, round(total * cum / tot) - prev)  # فريمات الجملة بالتناسب مع طولها
+            prev += n
+            img, clip = work / f"{k}.jpg", work / f"{k}.mp4"
+            kind = fetch_image(story, s, img, fmt)
+            make_clip(img, kind, k, n, clip, fmt)
+            items.append({"text": s["text"], "dur": n / FPS})
+            clips.append(clip)
+            k += 1
+        print(f"فقرة جاهزة ({k} مشهد)")
+
+    (work / "clips.txt").write_text("".join(f"file '{c}'\n" for c in clips))
+    (work / "audio.txt").write_text("".join(f"file '{a}'\n" for a in audio_files))
     ass = work / "subs.ass"
-    write_ass(items, ass)
+    write_ass(items, ass, fmt)
 
     out = work / "final.mp4"
     run([
@@ -486,14 +527,109 @@ def build_video(story, work):
     return out
 
 
-# ---------------------------------------------------------------- 6) الرفع
-def upload(path, story):
-    yt = youtube()
+# ---------------------------------------------------------------- المسلسل
+def gemini_json(prompt, tries=3):
+    last = None
+    for _ in range(tries):
+        try:
+            text = call_gemini(prompt)
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+            return json.loads(text)
+        except Exception as e:
+            last = e
+            print("رد Gemini مش JSON سليم، هعيد:", e)
+    raise RuntimeError(f"Gemini فشل بعد {tries} محاولات: {last}")
+
+
+def new_series(past_titles, hot_keywords):
+    genre = random.choice(SERIES_GENRES)
+    kws = random.sample(hot_keywords, min(5, len(hot_keywords))) if hot_keywords else []
+    n = SERIES_EPISODES
+    prompt = f"""اخترع مسلسل كرتون 3D بالعامية المصرية من {n} حلقات، النوع: {genre}.
+القواعد:
+- مناسب لكل الأعمار، بدون عنف أو محتوى غير لائق.
+- 3 إلى 4 شخصيات مصرية رئيسية، لكل شخصية وصف ثابت بالإنجليزية (العمر، الجنس، الشعر، لون البشرة، الملابس بالتفصيل، 20-30 كلمة).
+- outline: {n} جمل، كل جملة هي أحداث حلقة واحدة بالترتيب، كل حلقة تنتهي بتشويق يخلّي المشاهد يستنى اللي بعدها، والحلقة الأخيرة فيها نهاية الحكاية.
+- استلهم من كلمات البحث الرائجة دي لو مناسبة: {', '.join(kws) or 'لا يوجد'}.
+- لا تكرر هذه العناوين السابقة: {', '.join(past_titles[-30:]) or 'لا يوجد'}.
+أرجع JSON فقط بالشكل:
+{{"series_title": "اسم المسلسل أقل من 40 حرف",
+  "premise": "فكرة المسلسل في 3 جمل",
+  "characters": [{{"name": "Ahmed", "look": "english fixed description"}}],
+  "outline": ["أحداث الحلقة 1", "..."]}}"""
+    d = gemini_json(prompt)
+    assert len(d["characters"]) >= 2 and len(d["outline"]) >= 3, "المسلسل ناقص"
+    return {
+        "title": d["series_title"],
+        "premise": d["premise"],
+        "characters": d["characters"],
+        "outline": d["outline"][:n],
+        "total": len(d["outline"][:n]),
+        "episodes": [],
+        "started": datetime.datetime.utcnow().isoformat() + "Z",
+    }
+
+
+def make_episode(series):
+    n = len(series["episodes"]) + 1
+    final = n == series["total"]
+    prev = "\n".join(f"الحلقة {e['n']}: {e['summary']}" for e in series["episodes"]) or "لا يوجد (دي الحلقة الأولى)"
+    chars = "\n".join(f"- {c['name']}: {c['look']}" for c in series["characters"])
+    prompt = f"""إنت كاتب مسلسل كرتون 3D مصري. اكتب الحلقة رقم {n} من {series['total']} من مسلسل "{series['title']}" بالعامية المصرية.
+فكرة المسلسل: {series['premise']}
+الشخصيات الثابتة:
+{chars}
+ملخص الحلقات اللي فاتت:
+{prev}
+أحداث الحلقة دي (من خطة المسلسل): {series['outline'][n - 1]}
+
+القواعد:
+- اللغة: عامية مصرية طبيعية 100% زي حكواتي مصري بيحكي، من غير فصحى ثقيلة، وبدون رموز أو إيموجي أو أقواس.
+- الطول: حوالي 850 إلى 1000 كلمة (يعني 6 إلى 7 دقايق).
+- {'ابدأ بتلخيص سريع جدًا (جملتين) للي حصل في الحلقة اللي فاتت، وبعدين كمّل.' if n > 1 else 'ابدأ بجملة تشد المشاهد فورًا وتعرّفه بالشخصيات.'}
+- أول 10 ثواني لازم تشد المشاهد (حدث غريب أو سؤال).
+- {'دي الحلقة الأخيرة: اختم الحكاية بنهاية واضحة ومرضية.' if final else 'اختم الحلقة بتشويق (cliffhanger) يخلّي المشاهد يستنى الحلقة الجاية.'}
+- قسّم الحلقة لـ 8 إلى 10 فقرات، كل فقرة 3 إلى 5 جمل قصيرة سهلة النطق.
+- لكل جملة:
+  scene: وصف المشهد بالإنجليزية (المكان، الفعل، تعبير الوجه، زاوية الكاميرا) في 15-25 كلمة، بدون أسماء شخصيات.
+  chars: أسماء الشخصيات اللي في المشهد (من القايمة فوق).
+  search: كلمة بحث بالإنجليزية (2-3 كلمات) لصورة احتياطية.
+- لو في شخصية جديدة صغيرة اكتبها في new_characters بنفس طريقة الوصف الثابت.
+أرجع JSON فقط بالشكل:
+{{"title": "عنوان الحلقة أقل من 40 حرف",
+  "description": "وصف قصير من سطرين",
+  "tags": ["مسلسل", "..."],
+  "summary": "ملخص أحداث الحلقة دي في 3 جمل عشان نفتكرها في الحلقات الجاية",
+  "new_characters": [],
+  "paragraphs": [{{"sentences": [{{"text": "الجملة", "scene": "english scene", "chars": ["Ahmed"], "search": "english term"}}]}}]}}"""
+    last = None
+    for _ in range(3):
+        d = gemini_json(prompt)
+        sentences = []
+        for pi, p in enumerate(d["paragraphs"]):
+            for s in p["sentences"]:
+                s["para"] = pi
+                sentences.append(s)
+        words = sum(len(s["text"].split()) for s in sentences)
+        if len(sentences) >= 20 and words >= 450:
+            d["sentences"] = sentences
+            d["characters"] = series["characters"] + [c for c in d.get("new_characters", []) if "name" in c and "look" in c]
+            d["episode_no"] = n
+            print(f"الحلقة {n}: {len(sentences)} جملة، {words} كلمة")
+            return d
+        last = f"الحلقة قصيرة ({len(sentences)} جملة، {words} كلمة)"
+        print(last, "- هعيد الكتابة")
+    raise RuntimeError(last)
+
+
+# ---------------------------------------------------------------- الرفع
+def upload(yt, path, story, fmt, title=None):
     tags = [t for t in story.get("tags", [])][:15]
+    hashtags = "#Shorts #قصص #كرتون" if fmt["name"] == "short" else "#مسلسل #كرتون #قصص"
     body = {
         "snippet": {
-            "title": story["title"][:95],
-            "description": story["description"] + "\n\n#Shorts #قصص #كرتون",
+            "title": (title or story["title"])[:95],
+            "description": story["description"] + "\n\n" + hashtags,
             "tags": tags,
             "categoryId": "24",
             "defaultLanguage": "ar",
@@ -509,26 +645,87 @@ def upload(path, story):
     return resp["id"]
 
 
+def add_to_playlist(yt, series, vid):
+    """قايمة تشغيل لكل مسلسل (محاولة اختيارية، لو فشلت الفيديو بيفضل مرفوع عادي)."""
+    try:
+        if not series.get("playlist_id"):
+            r = yt.playlists().insert(
+                part="snippet,status",
+                body={"snippet": {"title": series["title"][:150], "description": series["premise"][:500]},
+                      "status": {"privacyStatus": PRIVACY}},
+            ).execute()
+            series["playlist_id"] = r["id"]
+        yt.playlistItems().insert(
+            part="snippet",
+            body={"snippet": {"playlistId": series["playlist_id"],
+                              "resourceId": {"kind": "youtube#video", "videoId": vid}}},
+        ).execute()
+    except Exception as e:
+        print("تعذر إضافة الحلقة لقايمة تشغيل (مش مشكلة):", e)
+
+
+def run_short(log, kw):
+    fmt = FORMATS["short"]
+    story = make_story([x["title"] for x in log], kw)
+    for i, s in enumerate(story["sentences"]):
+        s["para"] = i  # فقرة لكل جملة في الـ Short
+    print("القصة:", story["title"])
+    with tempfile.TemporaryDirectory() as d:
+        video = build_video(story, pathlib.Path(d), fmt)
+        vid = upload(youtube(), video, story, fmt)
+    log.append({
+        "id": vid, "title": story["title"], "format": "short",
+        "at": datetime.datetime.utcnow().isoformat() + "Z",
+        "text": " ".join(s["text"] for s in story["sentences"]),
+    })
+    save("uploads.json", log[-500:])
+    print("تم الرفع: https://youtube.com/shorts/" + vid)
+
+
+def run_series(log, kw):
+    fmt = FORMATS["long"]
+    state = load("series.json", {})
+    series = state.get("active")
+    if not series or len(series["episodes"]) >= series["total"]:
+        past = [x["title"] for x in state.get("finished", [])]
+        series = new_series(past, kw)
+        print("مسلسل جديد:", series["title"])
+    story = make_episode(series)
+    n = story["episode_no"]
+    title = f"{series['title']} | الحلقة {n}: {story['title']}"
+    print("العنوان:", title)
+
+    with tempfile.TemporaryDirectory() as d:
+        video = build_video(story, pathlib.Path(d), fmt)
+        yt = youtube()
+        vid = upload(yt, video, story, fmt, title)
+    add_to_playlist(yt, series, vid)
+
+    series["characters"] = story["characters"]
+    series["episodes"].append({"n": n, "title": story["title"], "summary": story["summary"], "id": vid})
+    if len(series["episodes"]) >= series["total"]:
+        state.setdefault("finished", []).append({"title": series["title"], "episodes": series["episodes"]})
+        state["active"] = None
+    else:
+        state["active"] = series
+    save("series.json", state)
+
+    log.append({
+        "id": vid, "title": title, "format": "long", "series": series["title"], "episode": n,
+        "at": datetime.datetime.utcnow().isoformat() + "Z",
+        "text": " ".join(s["text"] for s in story["sentences"]),
+    })
+    save("uploads.json", log[-500:])
+    print("تم الرفع: https://youtube.com/watch?v=" + vid)
+
+
 def main():
     log = load("uploads.json", [])
     kw = [k["keyword"] for k in load("keywords.json", {}).get("keywords", [])[:30]]
-    story = make_story([x["title"] for x in log], kw)
-    print("القصة:", story["title"])
-
-    with tempfile.TemporaryDirectory() as d:
-        video = build_video(story, pathlib.Path(d))
-        vid = upload(video, story)
-
-    log.append(
-        {
-            "id": vid,
-            "title": story["title"],
-            "at": datetime.datetime.utcnow().isoformat() + "Z",
-            "text": " ".join(s["text"] for s in story["sentences"]),
-        }
-    )
-    save("uploads.json", log[-500:])
-    print("تم الرفع: https://youtube.com/shorts/" + vid)
+    if MODE == "series":
+        run_series(log, kw)
+    else:
+        run_short(log, kw)
 
 
 if __name__ == "__main__":
