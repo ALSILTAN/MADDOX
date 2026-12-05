@@ -33,13 +33,20 @@ PRIVACY = os.environ.get("PRIVACY", "public")  # public | unlisted | private
 GEMINI_TTS_MODELS = [m.strip() for m in os.environ.get(
     "GEMINI_TTS_MODELS", "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts").split(",") if m.strip()]
 GEMINI_TTS_VOICE = os.environ.get("GEMINI_TTS_VOICE", "")  # اتركه فاضي ليختار صوت مصري تلقائيًا
-GEMINI_TTS_STYLE = os.environ.get("GEMINI_TTS_STYLE", "warm and engaging storyteller, natural pace")
+GEMINI_TTS_STYLE = os.environ.get("GEMINI_TTS_STYLE", (
+    "Speak in authentic colloquial Egyptian Arabic with a Cairo street accent, like a friendly Egyptian "
+    "storyteller talking to friends. Not Modern Standard Arabic. Pronounce the letter jeem as a hard 'g', "
+    "and qaf as a glottal stop, with natural Egyptian rhythm and intonation. Energetic and expressive, "
+    "with short suspenseful pauses and excitement at the big moments."))
 CF_STEPS = int(os.environ.get("CF_STEPS", "6"))  # خطوات FLUX (4 أسرع وأرخص، 8 أعلى جودة)
 SERIES_EPISODES = int(os.environ.get("SERIES_EPISODES", "8"))  # عدد حلقات كل مسلسل
 REVIEW_SCRIPT = os.environ.get("REVIEW_SCRIPT", "1") == "1"  # تحليل السيناريو قبل التنفيذ (طلب Gemini واحد أو أكتر)
 REVIEW_IMAGES = os.environ.get("REVIEW_IMAGES", "1") == "1"  # فحص الصور وإعادة توليد المعيوب
 REVIEW_MIN = float(os.environ.get("REVIEW_MIN", "7"))  # أقل تقييم مقبول للسيناريو (من 10)
 MUSIC = os.environ.get("MUSIC", "1") == "1"  # موسيقى خلفية هادية (بتتولّد بـ ffmpeg، بدون حقوق)
+CTA = os.environ.get("CTA", "1") == "1"  # جملة لايك واشتراك في آخر الفيديو + أول تعليق من القناة
+THUMBNAILS = os.environ.get("THUMBNAILS", "1") == "1"  # غلاف بالذكاء الاصطناعي للفيديوهات الطويلة
+LEARN_MIN_VIDEOS = int(os.environ.get("LEARN_MIN_VIDEOS", "12"))  # أقل عدد فيديوهات بإحصائيات قبل ما نستنتج حاجة
 
 FORMATS = {
     "short": {"name": "short", "W": 1080, "H": 1920, "FPS": 30, "font": 78, "margin_v": 420, "margin_lr": 80,
@@ -90,6 +97,7 @@ GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 SKIP = ("lite", "image", "tts", "live", "audio", "embedding", "vision", "robotics",
         "computer", "customtools", "thinking", "exp", "learnlm")
 _TTS_STATE = {"model": None, "voice": None}
+_LEARN = {"text": ""}  # ملاحظات من أداء الفيديوهات السابقة بتتحط في برومبت القصة (فاضية لحد ما البيانات تكفي)
 
 def run(cmd):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -178,17 +186,25 @@ def make_story(past_titles, hot_keywords, fb=""):
 - لا تكرر هذه العناوين السابقة: {', '.join(past_titles[-30:]) or 'لا يوجد'}.
 - العنوان: جذاب بالعامية ويعبّر عن اللي بيحصل في القصة فعلًا، ومتبدأش دايمًا بكلمة "سر" (نوّع الصيغ). ممنوع العناوين المضللة.
 - tags: من 6 لـ 8 كلمات مرتبطة بالقصة فعلًا بس (النوع والموضوع والمكان). ممنوع كلمة "حقيقية" أو "حقيقي" لأن القصة متألفة، وممنوع أسماء قنوات أو مسلسلات حد تاني، وممنوع أي حاجة عن الإعلانات.
+- الكتابة: اكتب الكلام زي ما بيتنطق بالمصري الدارج (إزاي، دلوقتي، عشان، ده، دي، إيه، ليه، كده، لسه، مش). ممنوع كلمات الفصحى زي: ماذا، لماذا، كيف، هذا، لقد، سوف، حيث.
+- thumb_text: كلمتين أو تلاتة بالعامية للغلاف فيها صدمة أو فضول. thumb_scene: وصف بالإنجليزية (15-25 كلمة) لأكتر لحظة درامية في القصة كـ close-up بتعبير وجه قوي.
+- comment: سؤال قصير للمشاهدين عن القصة (بيتكتب كأول تعليق من القناة).
+{_LEARN['text']}
 {fb}
 أرجع JSON فقط بالشكل:
 {{"title": "عنوان جذاب أقل من 70 حرف",
   "description": "وصف قصير من سطرين",
   "tags": ["قصص", "..."],
+  "thumb_text": "كلمتين للغلاف",
+  "thumb_scene": "english dramatic close-up description",
+  "comment": "سؤال قصير للمشاهدين",
   "characters": [{{"name": "Ahmed", "look": "english fixed description"}}],
   "sentences": [{{"text": "الجملة", "scene": "english scene", "chars": ["Ahmed"], "search": "english term"}}]}}"""
 
     text = call_gemini(prompt)
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
     story = json.loads(text)
+    story["genre"] = genre
     assert len(story["sentences"]) >= 5, "القصة قصيرة جدًا"
     return story
 
@@ -602,6 +618,8 @@ def render_final(work, clips, audio_files, items, fmt):
 
 def build_video(story, work, fmt):
     FPS = fmt["FPS"]
+    for s in story["sentences"]:
+        s["text"] = egyptianize(s["text"])
     # نجمّع الجمل في فقرات: صوت واحد لكل فقرة، وصورة لكل جملة
     groups, order = {}, []
     for s in story["sentences"]:
@@ -725,6 +743,7 @@ def new_series(past_titles, hot_keywords):
         "outline": d["outline"][:n],
         "total": len(d["outline"][:n]),
         "episodes": [],
+        "genre": genre,
         "started": datetime.datetime.utcnow().isoformat() + "Z",
     }
 
@@ -757,11 +776,18 @@ def make_episode(series, fb=""):
   chars: أسماء الشخصيات اللي في المشهد (من القايمة فوق).
   search: كلمة بحث بالإنجليزية (2-3 كلمات) لصورة احتياطية.
 - لو في شخصية جديدة صغيرة اكتبها في new_characters بنفس طريقة الوصف الثابت.
+- الكتابة: اكتب الكلام زي ما بيتنطق بالمصري الدارج (إزاي، دلوقتي، عشان، ده، دي، إيه، ليه، كده، لسه، مش). ممنوع كلمات الفصحى زي: ماذا، لماذا، كيف، هذا، لقد، سوف، حيث.
+- thumb_text: كلمتين أو تلاتة بالعامية لغلاف الحلقة فيها صدمة أو فضول. thumb_scene: وصف بالإنجليزية (15-25 كلمة) لأكتر لحظة درامية في الحلقة كـ close-up بتعبير وجه قوي.
+- comment: سؤال قصير للمشاهدين عن الحلقة (بيتكتب كأول تعليق من القناة).
+{_LEARN['text']}
 {fb}
 أرجع JSON فقط بالشكل:
 {{"title": "عنوان الحلقة أقل من 40 حرف",
   "description": "وصف قصير من سطرين",
   "tags": ["مسلسل", "..."],
+  "thumb_text": "كلمتين للغلاف",
+  "thumb_scene": "english dramatic close-up description",
+  "comment": "سؤال قصير للمشاهدين",
   "summary": "ملخص أحداث الحلقة دي في 3 جمل عشان نفتكرها في الحلقات الجاية",
   "new_characters": [],
   "paragraphs": [{{"sentences": [{{"text": "الجملة", "scene": "english scene", "chars": ["Ahmed"], "search": "english term"}}]}}]}}"""
@@ -785,9 +811,185 @@ def make_episode(series, fb=""):
     raise RuntimeError(last)
 
 
+# ---------------------------------------------------------------- لهجة، دعوة للتفاعل، غلاف
+# شبكة أمان بسيطة: الأساس إن Gemini يكتب مصري من الأصل، ودي بتبدّل كلمات الفصحى الشائعة لو فلتت.
+MSA_TO_EGY = {"ماذا": "إيه", "لماذا": "ليه", "كيف": "إزاي", "الآن": "دلوقتي", "هذا": "ده", "هذه": "دي"}
+
+
+def egyptianize(text):
+    return re.sub(r"[؀-ۿ]+", lambda m: MSA_TO_EGY.get(m.group(0), m.group(0)), text)
+
+
+CTA_SHORT = [
+    "لو القصة عجبتك دوس لايك واشترك عشان توصلك الحكايات الجاية.",
+    "لو حبيت الحكاية اعمل لايك واشترك في القناة.",
+    "اشترك واعمل لايك عشان تلحق حكاية بكرة.",
+]
+CTA_EPISODE = [
+    "لو الحلقة عجبتك اعمل لايك واشترك عشان توصلك الحلقة الجاية.",
+    "اعمل لايك واشترك عشان ما تفوتكش الحلقة الجاية.",
+]
+CTA_FINAL = [
+    "لو المسلسل عجبك اعمل لايك واشترك عشان توصلك حكايات جديدة.",
+]
+
+
+def add_cta(story, fmt, final=False):
+    """يضيف جملة لايك واشتراك قصيرة في آخر جملة (مش في الأول، عشان ما نخسرش المشاهد)."""
+    if not CTA:
+        return
+    pool = CTA_SHORT if fmt["name"] == "short" else (CTA_FINAL if final else CTA_EPISODE)
+    last = story["sentences"][-1]
+    last["text"] = last["text"].rstrip() + " " + random.choice(pool)
+
+
+def thumb_ass(text, path):
+    path.write_text(f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name,Fontname,Fontsize,PrimaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
+Style: Default,Noto Naskh Arabic,120,&H0000E5FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,10,3,2,60,60,50,1
+
+[Events]
+Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
+Dialogue: 0,0:00:00.00,0:00:05.00,Default,,0,0,0,,{clean_text(text)[:30]}
+""", encoding="utf-8")
+
+
+def make_thumbnail(story, work, video):
+    """غلاف 1280x720: صورة FLUX درامية + عنوان قصير بخط كبير. لو FLUX فشل بنستخدم لقطة من الفيديو."""
+    src = work / "thumb_src.jpg"
+    scene = story.get("thumb_scene")
+    try:
+        if not scene:
+            raise RuntimeError("مفيش thumb_scene")
+        look = " ".join(c["look"] for c in story.get("characters", [])[:1] if "look" in c)
+        prompt = (f"{STYLE}. Dramatic close-up thumbnail composition, intense emotion, vivid saturated colors, "
+                  f"strong contrast, subject on the right third with empty space on the left. {look}. Scene: {scene}")
+        cf_image(prompt[:1900], src)
+    except Exception as e:
+        print("غلاف FLUX فشل، هاخد لقطة من الفيديو:", e)
+        run(["ffmpeg", "-y", "-ss", "3", "-i", str(video), "-frames:v", "1", "-q:v", "2", str(src)])
+    out = work / "thumb.jpg"
+    vf = ("scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,"
+          "eq=contrast=1.12:saturation=1.25,vignette=angle=0.5")
+    text = story.get("thumb_text") or ""
+    if text.strip():
+        ass = work / "thumb.ass"
+        thumb_ass(text, ass)
+        vf += f",ass={ass}"
+    run(["ffmpeg", "-y", "-i", str(src), "-vf", vf, "-frames:v", "1", "-q:v", "3", str(out)])
+    return out
+
+
+def set_thumbnail(yt, vid, path):
+    try:
+        yt.thumbnails().set(videoId=vid, media_body=MediaFileUpload(str(path), mimetype="image/jpeg")).execute()
+        print("الغلاف اتحط")
+    except Exception as e:
+        print("تعذر وضع الغلاف (غالبًا القناة محتاجة توثيق بالموبايل، أو الصلاحية ناقصة):", e)
+
+
+def post_first_comment(yt, vid, text):
+    """أول تعليق من القناة بسؤال للمشاهدين. تثبيته لازم يدوي من Studio (الـ API مفيهوش تثبيت)."""
+    try:
+        yt.commentThreads().insert(
+            part="snippet",
+            body={"snippet": {"videoId": vid, "topLevelComment": {"snippet": {"textOriginal": text[:500]}}}},
+        ).execute()
+        print("اتكتب أول تعليق")
+    except Exception as e:
+        print("تعذر كتابة أول تعليق (غالبًا الصلاحية ناقصة):", e)
+
+
+def post_upload(yt, vid, story, fmt, work, video):
+    if THUMBNAILS and fmt["name"] == "long":
+        try:
+            set_thumbnail(yt, vid, make_thumbnail(story, work, video))
+        except Exception as e:
+            print("الغلاف فشل (مش مشكلة):", e)
+    if CTA and story.get("comment"):
+        post_first_comment(yt, vid, str(story["comment"]))
+
+
+# ---------------------------------------------------------------- متابعة الأداء
+def collect_stats(log):
+    """يقرأ مشاهدات ولايكات فيديوهاتنا (من 48 ساعة لحد 14 يوم من الرفع) ويسجّلها في uploads.json."""
+    now = datetime.datetime.utcnow()
+    due = []
+    for x in log:
+        try:
+            age = (now - datetime.datetime.fromisoformat(str(x["at"]).rstrip("Z"))).total_seconds() / 3600
+        except Exception:
+            continue
+        if x.get("id") and (48 <= age <= 14 * 24 or ("views" not in x and age >= 48)):
+            due.append(x)
+    if not due:
+        return
+    try:
+        yt = youtube()
+        for i in range(0, len(due), 50):
+            chunk = due[i:i + 50]
+            r = yt.videos().list(part="statistics", id=",".join(x["id"] for x in chunk)).execute()
+            by = {it["id"]: it.get("statistics", {}) for it in r.get("items", [])}
+            for x in chunk:
+                st = by.get(x["id"])
+                if st:
+                    x["views"] = int(st.get("viewCount", 0))
+                    x["likes"] = int(st.get("likeCount", 0))
+                    x["comments"] = int(st.get("commentCount", 0))
+                    x["stats_at"] = now.isoformat() + "Z"
+    except Exception as e:
+        print("تعذر قراءة إحصائيات الفيديوهات (غالبًا صلاحية youtube.readonly ناقصة في التوكن):", e)
+
+
+def build_report(log):
+    done = [x for x in log if "views" in x]
+    rep = {
+        "updated": datetime.datetime.utcnow().isoformat() + "Z",
+        "videos_with_stats": len(done),
+        "enough_data": len(done) >= LEARN_MIN_VIDEOS,
+    }
+
+    def group(key_fn):
+        g = {}
+        for x in done:
+            k = key_fn(x)
+            if k is not None:
+                g.setdefault(str(k), []).append(x["views"])
+        return {k: {"n": len(v), "avg_views": round(sum(v) / len(v), 1)} for k, v in sorted(g.items())}
+
+    rep["by_genre"] = group(lambda x: x.get("genre"))
+    rep["by_hour_utc"] = group(lambda x: int(x["at"][11:13]) if len(str(x.get("at", ""))) >= 13 else None)
+    rep["by_format"] = group(lambda x: x.get("format"))
+    ranked = sorted(done, key=lambda x: x["views"], reverse=True)
+    pick = lambda xs: [{"title": x["title"], "views": x["views"], "genre": x.get("genre")} for x in xs]
+    rep["top"] = pick(ranked[:5])
+    rep["bottom"] = pick(ranked[-5:] if len(ranked) > 5 else [])
+    if not rep["enough_data"]:
+        rep["note"] = (f"البيانات لسه قليلة ({len(done)} فيديو بإحصائيات، محتاجين {LEARN_MIN_VIDEOS} على الأقل). "
+                       "مفيش استنتاج عن أحسن ميعاد أو نوع لسه.")
+    return rep
+
+
+def learning_hint(rep):
+    """ملاحظات للبرومبت من أنجح وأضعف فيديوهات القناة، لكن بس لما البيانات تكفي."""
+    if not rep.get("enough_data") or not rep.get("top"):
+        return ""
+    top = " | ".join(f"{x['title']} ({x['views']} مشاهدة)" for x in rep["top"][:3])
+    bottom = " | ".join(f"{x['title']} ({x['views']} مشاهدة)" for x in rep.get("bottom", [])[:3])
+    return (f"- من أداء قناتنا: أنجح فيديوهات: {top}. أضعفها: {bottom}. اتعلم من نوع الفكرة والبداية في الأنجح "
+            "وابعد عن أسلوب الأضعف، لكن ممنوع تنسخ قصة قديمة.")
+
+
 # ---------------------------------------------------------------- الرفع
 # كلمات ممنوعة في التاجز: تضليل (القصص متألفة) أو أسماء مسلسلات حد تاني أو مواضيع مش مناسبة للمحتوى.
 BAD_TAG_WORDS = ("حقيق", "بدون اعلان", "بدون إعلان", "جريمة", "لولي", "دوما")
+FICTION_LINE = "القصة خيالية والأحداث والشخصيات متألفة."
 
 
 def clean_tags(tags):
@@ -801,11 +1003,13 @@ def clean_tags(tags):
 
 def upload(yt, path, story, fmt, title=None):
     tags = clean_tags(story.get("tags", []))
-    hashtags = "#Shorts #قصص #كرتون" if fmt["name"] == "short" else "#مسلسل #كرتون #قصص"
+    base = "#Shorts #قصص #كرتون" if fmt["name"] == "short" else "#مسلسل #كرتون #قصص"
+    extra = " ".join("#" + t.replace(" ", "_") for t in tags[3:6])
+    hashtags = (base + " " + extra).strip()
     body = {
         "snippet": {
             "title": (title or story["title"])[:95],
-            "description": story["description"] + "\n\nالقصة خيالية والأحداث والشخصيات متألفة.\n\n" + hashtags,
+            "description": story["description"] + "\n\n" + FICTION_LINE + "\n\n" + hashtags,
             "tags": tags,
             "categoryId": "24",
             "defaultLanguage": "ar",
@@ -845,13 +1049,16 @@ def run_short(log, kw):
     story = best_story(lambda fb: make_story([x["title"] for x in log], kw, fb), fmt)
     for i, s in enumerate(story["sentences"]):
         s["para"] = i  # فقرة لكل جملة في الـ Short
+    add_cta(story, fmt)
     print("القصة:", story["title"])
     with tempfile.TemporaryDirectory() as d:
         video = build_video(story, pathlib.Path(d), fmt)
         analyze_video(video, fmt)
-        vid = upload(youtube(), video, story, fmt)
+        yt = youtube()
+        vid = upload(yt, video, story, fmt)
+        post_upload(yt, vid, story, fmt, pathlib.Path(d), video)
     log.append({
-        "id": vid, "title": story["title"], "format": "short",
+        "id": vid, "title": story["title"], "format": "short", "genre": story.get("genre"),
         "at": datetime.datetime.utcnow().isoformat() + "Z",
         "text": " ".join(s["text"] for s in story["sentences"]),
     })
@@ -869,6 +1076,7 @@ def run_series(log, kw):
         print("مسلسل جديد:", series["title"])
     story = best_story(lambda fb: make_episode(series, fb), fmt)
     n = story["episode_no"]
+    add_cta(story, fmt, final=(n == series["total"]))
     title = f"{series['title']} | الحلقة {n}: {story['title']}"
     print("العنوان:", title)
 
@@ -877,6 +1085,7 @@ def run_series(log, kw):
         analyze_video(video, fmt)
         yt = youtube()
         vid = upload(yt, video, story, fmt, title)
+        post_upload(yt, vid, story, fmt, pathlib.Path(d), video)
     add_to_playlist(yt, series, vid)
 
     series["characters"] = story["characters"]
@@ -890,6 +1099,7 @@ def run_series(log, kw):
 
     log.append({
         "id": vid, "title": title, "format": "long", "series": series["title"], "episode": n,
+        "genre": series.get("genre"),
         "at": datetime.datetime.utcnow().isoformat() + "Z",
         "text": " ".join(s["text"] for s in story["sentences"]),
     })
@@ -903,7 +1113,20 @@ def uploads_today(log, fmt_name):
 
 
 def main():
+    if MODE == "tidy":
+        import tidy_channel
+        tidy_channel.main(clean_tags, FICTION_LINE)
+        return
     log = load("uploads.json", [])
+    collect_stats(log)
+    rep = build_report(log)
+    try:
+        save("report.json", rep)
+        save("uploads.json", log[-500:])
+    except Exception as e:
+        print("تعذر حفظ التقرير:", e)
+    _LEARN["text"] = learning_hint(rep)
+    print("تقرير الأداء:", rep.get("note") or f"{rep['videos_with_stats']} فيديو بإحصائيات")
     kw = [k["keyword"] for k in load("keywords.json", {}).get("keywords", [])[:30]]
     if MODE == "series":
         run_series(log, kw)
