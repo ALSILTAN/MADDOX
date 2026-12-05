@@ -64,6 +64,20 @@ GENRES = [
     "قصة نهايتها صادمة بدون عنف",
 ]
 
+# قصص الكنوز والألغاز كانت الأعلى في احتفاظ المشاهدين في أرقام القناة (عينة صغيرة)، فبتتكرر أكتر.
+FAVORED_GENRES = [
+    "قصة مغامرة عن كنز مفقود وسر مخفي، مناسبة لكل الأعمار",
+    "لغز غامض بنهاية ذكية وفيه سر مخفي",
+]
+
+# أقصى عدد Shorts في اليوم (بتوقيت UTC). صفر = بدون حد (للتجارب اليدوية).
+MAX_SHORTS_PER_DAY = int(os.environ.get("MAX_SHORTS_PER_DAY", "1"))
+
+
+def pick_genre():
+    return random.choice(GENRES + FAVORED_GENRES * 3)
+
+
 SERIES_GENRES = [
     "مغامرة وكنز وألغاز",
     "لغز غامض في حارة مصرية",
@@ -141,13 +155,13 @@ def call_gemini(prompt, extra_parts=None):
     raise RuntimeError(f"كل موديلات Gemini فشلت، آخر خطأ: {last}")
 
 def make_story(past_titles, hot_keywords, fb=""):
-    genre = random.choice(GENRES)
+    genre = pick_genre()
     kws = random.sample(hot_keywords, min(5, len(hot_keywords))) if hot_keywords else []
     prompt = f"""اكتب {genre} أصلية بالعامية المصرية لفيديو كرتون 3D قصير مدته 45 إلى 55 ثانية (حوالي 120-140 كلمة).
 القواعد:
 - اللغة: عامية مصرية طبيعية 100% زي حكواتي مصري بيحكي لصحابه (مثلًا: "كان فيه واحد اسمه..."، "فجأة لقى...")، من غير كلمات فصحى ثقيلة.
 - الأسلوب: جمل قصيرة وسهلة النطق، وبدون رموز أو إيموجي أو أقواس.
-- الشد والحماس (مهم جدًا): أول جملة (أول 3 ثواني) لازم تكون صادمة أو سر أو سؤال محيّر، ممنوع أي مقدمة أو تحية.
+- الشد والحماس (مهم جدًا): ابدأ من أغرب أو أخطر لحظة في القصة (مثلًا اللحظة اللي بيلاقي فيها الكنز أو بيسمع الصوت الغريب) في أول جملة، وبعدين ارجع احكي إزاي وصل لهنا. ممنوع أي مقدمة أو تحية أو "كان يا ما كان". أول جملة لازم تخلّي المشاهد يسأل "إيه ده؟" في أول 3 ثواني.
 - جمل قصيرة وقوية وإيقاع سريع، وكل 15 إلى 20 ثانية لازم يحصل حدث جديد أو معلومة تفتح فضول (سؤال من غير إجابة فورية) عشان المشاهد يكمّل.
 - لازم تكون فيه لحظة توتر ولحظة مفاجأة واضحة في النص، وإحساس قوي (خوف، لهفة، فرحة، حزن).
 - من غير حشو أو تكرار، وآخر جملة تفتح سؤال أو تشويق يخلّي المشاهد يكتب رأيه في التعليقات.
@@ -162,6 +176,8 @@ def make_story(past_titles, hot_keywords, fb=""):
   search: كلمة بحث بالإنجليزية (2-3 كلمات) لصورة احتياطية.
 - استلهم من كلمات البحث الرائجة دي لو مناسبة: {', '.join(kws) or 'لا يوجد'}.
 - لا تكرر هذه العناوين السابقة: {', '.join(past_titles[-30:]) or 'لا يوجد'}.
+- العنوان: جذاب بالعامية ويعبّر عن اللي بيحصل في القصة فعلًا، ومتبدأش دايمًا بكلمة "سر" (نوّع الصيغ). ممنوع العناوين المضللة.
+- tags: من 6 لـ 8 كلمات مرتبطة بالقصة فعلًا بس (النوع والموضوع والمكان). ممنوع كلمة "حقيقية" أو "حقيقي" لأن القصة متألفة، وممنوع أسماء قنوات أو مسلسلات حد تاني، وممنوع أي حاجة عن الإعلانات.
 {fb}
 أرجع JSON فقط بالشكل:
 {{"title": "عنوان جذاب أقل من 70 حرف",
@@ -397,7 +413,7 @@ def review_story(story, fmt):
 - clarity: وضوح القصة وسهولة الفهم
 - overall: التقييم العام
 و issues: أهم 3 مشاكل محددة بجمل قصيرة بالعربي (مع رقم الجملة لو أمكن)،
-و title_options: 3 عناوين بديلة جذابة بالعامية المصرية أقل من 60 حرف، بدون كذب أو تضليل،
+و title_options: 3 عناوين بديلة جذابة بالعامية المصرية أقل من 60 حرف، بدون كذب أو تضليل، ومتبدأش أي عنوان بكلمة "سر"،
 و best_title: رقم أفضل عنوان منهم (0 إلى 2).
 JSON فقط: {{"hook":0,"retention":0,"emotion":0,"clarity":0,"overall":0,"issues":["..."],"title_options":["..."],"best_title":0}}"""
     return gemini_json(prompt, tries=2)
@@ -770,13 +786,26 @@ def make_episode(series, fb=""):
 
 
 # ---------------------------------------------------------------- الرفع
+# كلمات ممنوعة في التاجز: تضليل (القصص متألفة) أو أسماء مسلسلات حد تاني أو مواضيع مش مناسبة للمحتوى.
+BAD_TAG_WORDS = ("حقيق", "بدون اعلان", "بدون إعلان", "جريمة", "لولي", "دوما")
+
+
+def clean_tags(tags):
+    out = []
+    for t in ["قصص", "كرتون", "حكايات"] + list(tags or []):
+        t = str(t).replace("_", " ").strip()
+        if t and not any(w in t for w in BAD_TAG_WORDS) and t not in out:
+            out.append(t)
+    return out[:10]
+
+
 def upload(yt, path, story, fmt, title=None):
-    tags = [t for t in story.get("tags", [])][:15]
+    tags = clean_tags(story.get("tags", []))
     hashtags = "#Shorts #قصص #كرتون" if fmt["name"] == "short" else "#مسلسل #كرتون #قصص"
     body = {
         "snippet": {
             "title": (title or story["title"])[:95],
-            "description": story["description"] + "\n\n" + hashtags,
+            "description": story["description"] + "\n\nالقصة خيالية والأحداث والشخصيات متألفة.\n\n" + hashtags,
             "tags": tags,
             "categoryId": "24",
             "defaultLanguage": "ar",
@@ -868,12 +897,21 @@ def run_series(log, kw):
     print("تم الرفع: https://youtube.com/watch?v=" + vid)
 
 
+def uploads_today(log, fmt_name):
+    today = datetime.datetime.utcnow().date().isoformat()
+    return sum(1 for x in log if x.get("format") == fmt_name and str(x.get("at", "")).startswith(today))
+
+
 def main():
     log = load("uploads.json", [])
     kw = [k["keyword"] for k in load("keywords.json", {}).get("keywords", [])[:30]]
     if MODE == "series":
         run_series(log, kw)
     else:
+        n = uploads_today(log, "short")
+        if MAX_SHORTS_PER_DAY > 0 and n >= MAX_SHORTS_PER_DAY:
+            print(f"وصلنا للحد اليومي ({n} من {MAX_SHORTS_PER_DAY} Shorts النهاردة)، مش هنرفع تاني.")
+            return
         run_short(log, kw)
 
 
