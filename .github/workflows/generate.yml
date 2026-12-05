@@ -17,6 +17,11 @@ on:
         options:
           - series
           - short
+          - tidy
+      apply:
+        description: "لوضع tidy بس: true = ينفّذ التعديل فعلًا، false = تجربة بتطبع اللي هيتغيّر بس"
+        type: boolean
+        default: false
       privacy:
         description: "خصوصية الفيديو (للتشغيل اليدوي فقط)"
         type: choice
@@ -63,6 +68,7 @@ jobs:
           MODE: ${{ github.event.inputs.mode || (github.event.schedule == '0 13 */2 * *' && 'series' || 'short') }}
           # الجدول التلقائي: Short واحد في اليوم كحد أقصى. التشغيل اليدوي: بدون حد (0).
           MAX_SHORTS_PER_DAY: ${{ github.event.inputs.mode && '0' || '1' }}
+          DRY_RUN: ${{ github.event.inputs.apply == 'true' && '0' || '1' }}
         run: python generate_video.py
       - name: Commit log
         run: |
