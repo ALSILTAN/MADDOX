@@ -1,20 +1,30 @@
 {
   "channel": {
     "title": "x_z_e_k_o_x",
-    "subscribers": 28,
+    "subscribers": 29,
     "views": 766,
-    "videos": 22,
-    "updated": "2026-12-05T22:03:38.507429Z"
+    "videos": 23,
+    "updated": "2026-12-06T00:21:23.995600Z"
   },
   "videos": [
+    {
+      "id": "HvGS1DqOVNw",
+      "title": "سر بردية توت السحرية | الحلقة 2: محبوسين تحت القلعة مع حارس فرعوني مرعب",
+      "published": "2026-12-05T22:31:46Z",
+      "thumb": "https://i.ytimg.com/vi/HvGS1DqOVNw/mqdefault.jpg",
+      "privacy": "public",
+      "views": 0,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "KAK-0eoULUc",
       "title": "سر رغيف البركة في حارة الفران",
       "published": "2026-12-05T21:06:48Z",
       "thumb": "https://i.ytimg.com/vi/KAK-0eoULUc/mqdefault.jpg",
       "privacy": "public",
-      "views": 3,
-      "likes": 0,
+      "views": 144,
+      "likes": 3,
       "comments": 0
     },
     {
@@ -23,7 +33,7 @@
       "published": "2026-12-05T20:55:32Z",
       "thumb": "https://i.ytimg.com/vi/Q_Z-lDh1yIc/mqdefault.jpg",
       "privacy": "public",
-      "views": 1,
+      "views": 2,
       "likes": 0,
       "comments": 0
     },
@@ -53,7 +63,7 @@
       "published": "2026-12-04T23:15:15Z",
       "thumb": "https://i.ytimg.com/vi/PIk3nGPvgac/mqdefault.jpg",
       "privacy": "public",
-      "views": 14,
+      "views": 15,
       "likes": 0,
       "comments": 0
     },
