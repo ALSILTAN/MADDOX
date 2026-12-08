@@ -1,9 +1,13 @@
 {
-  "updated": "2026-12-07T00:55:41.580206Z",
-  "videos_with_stats": 17,
+  "updated": "2026-12-08T02:48:59.946975Z",
+  "videos_with_stats": 22,
   "enough_data": true,
   "by_genre": {},
   "by_hour_utc": {
+    "1": {
+      "n": 1,
+      "avg_views": 1.0
+    },
     "11": {
       "n": 1,
       "avg_views": 6.0
@@ -24,17 +28,25 @@
       "n": 2,
       "avg_views": 1.0
     },
+    "16": {
+      "n": 1,
+      "avg_views": 1.0
+    },
     "18": {
       "n": 2,
       "avg_views": 2.0
     },
     "20": {
-      "n": 1,
+      "n": 2,
       "avg_views": 2.0
     },
     "21": {
+      "n": 2,
+      "avg_views": 95.5
+    },
+    "22": {
       "n": 1,
-      "avg_views": 0.0
+      "avg_views": 4.0
     },
     "23": {
       "n": 1,
@@ -53,8 +65,22 @@
       "avg_views": 5.0
     }
   },
-  "by_format": {},
+  "by_format": {
+    "long": {
+      "n": 2,
+      "avg_views": 3.0
+    },
+    "short": {
+      "n": 1,
+      "avg_views": 191.0
+    }
+  },
   "top": [
+    {
+      "title": "سر رغيف البركة في حارة الفران",
+      "views": 191,
+      "genre": null
+    },
     {
       "title": "سر التاجر والكنز المفقود في البئر",
       "views": 25,
@@ -74,22 +100,17 @@
       "title": "سر البوصلة الذهبية والكنز المجهول",
       "views": 13,
       "genre": null
-    },
-    {
-      "title": "سر الصوت المرعب تحت السرير",
-      "views": 9,
-      "genre": null
     }
   ],
   "bottom": [
     {
-      "title": "سر العفريت الأكيل والمقشة",
-      "views": 2,
+      "title": "سر الصندوق اللامع في ورشة الفضة",
+      "views": 1,
       "genre": null
     },
     {
-      "title": "سر العجلة القديمة وأجدع صاحب في الحارة",
-      "views": 2,
+      "title": "سر فانوس النحاس وبركة عم رضوان",
+      "views": 1,
       "genre": null
     },
     {
