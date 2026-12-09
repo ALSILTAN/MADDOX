@@ -2,18 +2,18 @@
   "channel": {
     "title": "x_z_e_k_o_x",
     "subscribers": 30,
-    "views": 970,
-    "videos": 25,
-    "updated": "2026-12-09T00:35:26.496886Z"
+    "views": 972,
+    "videos": 26,
+    "updated": "2026-12-09T11:46:17.381036Z"
   },
   "videos": [
     {
       "id": "l73IrjA3VUk",
       "title": "بعت تاكسي أبويا في نص الليل.. والرد صدمني!",
-      "published": "2026-12-09T00:35:06Z",
-      "thumb": "https://i9.ytimg.com/vi/l73IrjA3VUk/mqdefault.jpg?sqp=CLTE4tgG&rs=AOn4CLBzLgXMp4H2OTmdloBx_RbsF7_gkA",
-      "privacy": "private",
-      "views": 0,
+      "published": "2026-12-09T00:49:44Z",
+      "thumb": "https://i.ytimg.com/vi/l73IrjA3VUk/mqdefault.jpg",
+      "privacy": "public",
+      "views": 9,
       "likes": 0,
       "comments": 0
     },
@@ -43,7 +43,7 @@
       "published": "2026-12-05T22:31:46Z",
       "thumb": "https://i.ytimg.com/vi/HvGS1DqOVNw/mqdefault.jpg",
       "privacy": "public",
-      "views": 4,
+      "views": 5,
       "likes": 1,
       "comments": 0
     },
@@ -53,7 +53,7 @@
       "published": "2026-12-05T21:06:48Z",
       "thumb": "https://i.ytimg.com/vi/KAK-0eoULUc/mqdefault.jpg",
       "privacy": "public",
-      "views": 191,
+      "views": 192,
       "likes": 3,
       "comments": 0
     },
@@ -223,7 +223,7 @@
       "published": "2026-12-01T05:51:25Z",
       "thumb": "https://i.ytimg.com/vi/IyheY5agGfE/mqdefault.jpg",
       "privacy": "public",
-      "views": 9,
+      "views": 10,
       "likes": 1,
       "comments": 0
     },
