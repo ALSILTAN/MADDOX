@@ -38,6 +38,44 @@ RULE = ('\n- أول جملة: حاجة ممنوعة واتكسرت أو لحظة
 _make_story = g.make_story
 g.make_story = lambda titles, kws, fb="": _make_story(titles, kws, fb + RULE)
 
+# 5) الصور: نطبع سبب الفشل الحقيقي، ومانرفعش فيديو فيه صور فوتوغرافية بديلة
+def cf_image(prompt, dest):
+    acc, token = g.os.environ.get("CF_ACCOUNT_ID"), g.os.environ.get("CF_API_TOKEN")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{acc}/ai/run/@cf/black-forest-labs/flux-1-schnell"
+    last = ""
+    for wait in (20, 60, 0):
+        try:
+            r = g.requests.post(url, headers={"Authorization": f"Bearer {token}"},
+                                json={"prompt": prompt, "steps": g.CF_STEPS}, timeout=120)
+            if r.status_code == 200:
+                if r.headers.get("content-type", "").startswith("image"):
+                    dest.write_bytes(r.content)
+                else:
+                    dest.write_bytes(g.base64.b64decode(r.json()["result"]["image"]))
+                return
+            last = f"{r.status_code}: {r.text[:300]}"
+        except Exception as e:
+            last = str(e)
+        print("Cloudflare:", last)
+        if "3036" in last:      # الحصة اليومية خلصت، مفيش فايدة من الإعادة
+            break
+        g.time.sleep(wait)
+    raise RuntimeError(f"صورة الكرتون فشلت، مش هنرفع الفيديو. السبب: {last}")
+
+
+def fetch_image(story, s, dest, fmt):
+    cf_image(g.build_image_prompt(story, s, fmt), dest)
+    return "ai"
+
+
+g.cf_image = cf_image
+g.fetch_image = fetch_image
+
+# 6) المدة المكتوبة في البرومبت الأصلي نفسه تبقى أقصر
+_call_gemini = g.call_gemini
+g.call_gemini = lambda prompt, extra_parts=None: _call_gemini(
+    prompt.replace("45 إلى 55 ثانية (حوالي 120-140 كلمة)", "30 إلى 40 ثانية (حوالي 80-100 كلمة)"), extra_parts)
+
 if __name__ == "__main__":
     if g.MODE == "series":
         print("المسلسل متوقف مؤقتاً، مفيش حاجة هتترفع.")
