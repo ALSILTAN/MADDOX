@@ -2,18 +2,28 @@
   "channel": {
     "title": "x_z_e_k_o_x",
     "subscribers": 30,
-    "views": 986,
-    "videos": 26,
-    "updated": "2026-12-10T03:25:46.430797Z"
+    "views": 1040,
+    "videos": 27,
+    "updated": "2026-12-10T18:41:01.883466Z"
   },
   "videos": [
+    {
+      "id": "iTKB51Ryv2c",
+      "title": "لما عديت رغفان البركة.. الفرن اتطفى فجأة!",
+      "published": "2026-12-10T08:10:28Z",
+      "thumb": "https://i.ytimg.com/vi/iTKB51Ryv2c/mqdefault.jpg",
+      "privacy": "public",
+      "views": 0,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "l73IrjA3VUk",
       "title": "بعت تاكسي أبويا في نص الليل.. والرد صدمني!",
       "published": "2026-12-09T00:49:44Z",
       "thumb": "https://i.ytimg.com/vi/l73IrjA3VUk/mqdefault.jpg",
       "privacy": "public",
-      "views": 57,
+      "views": 59,
       "likes": 0,
       "comments": 0
     },
@@ -183,7 +193,7 @@
       "published": "2026-12-02T11:43:29Z",
       "thumb": "https://i.ytimg.com/vi/3p5Wd1UNM5w/mqdefault.jpg",
       "privacy": "public",
-      "views": 6,
+      "views": 7,
       "likes": 0,
       "comments": 0
     },
