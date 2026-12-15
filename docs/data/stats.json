@@ -2,11 +2,21 @@
   "channel": {
     "title": "x_z_e_k_o_x",
     "subscribers": 30,
-    "views": 1044,
-    "videos": 29,
-    "updated": "2026-12-15T02:22:04.429013Z"
+    "views": 1053,
+    "videos": 30,
+    "updated": "2026-12-15T23:33:13.691389Z"
   },
   "videos": [
+    {
+      "id": "BgvjJ0Ce09g",
+      "title": "بعت كيس العطارة الممنوع.. ودي كانت النتيجة!",
+      "published": "2026-12-15T15:03:23Z",
+      "thumb": "https://i.ytimg.com/vi/BgvjJ0Ce09g/mqdefault.jpg",
+      "privacy": "public",
+      "views": 0,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "B2d1OQ9InB8",
       "title": "2026 12 14 21 34 17",
@@ -23,7 +33,7 @@
       "published": "2026-12-13T08:00:28Z",
       "thumb": "https://i.ytimg.com/vi/k_zhX1ph8v0/mqdefault.jpg",
       "privacy": "public",
-      "views": 0,
+      "views": 1,
       "likes": 0,
       "comments": 0
     },
@@ -103,7 +113,7 @@
       "published": "2026-12-05T16:04:10Z",
       "thumb": "https://i.ytimg.com/vi/Vg6Gkurm-pQ/mqdefault.jpg",
       "privacy": "public",
-      "views": 6,
+      "views": 7,
       "likes": 1,
       "comments": 0
     },
