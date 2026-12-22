@@ -77,7 +77,4 @@ g.call_gemini = lambda prompt, extra_parts=None: _call_gemini(
     prompt.replace("45 إلى 55 ثانية (حوالي 120-140 كلمة)", "30 إلى 40 ثانية (حوالي 80-100 كلمة)"), extra_parts)
 
 if __name__ == "__main__":
-    if g.MODE == "series":
-        print("المسلسل متوقف مؤقتاً، مفيش حاجة هتترفع.")
-    else:
-        g.main()
+    g.main()
