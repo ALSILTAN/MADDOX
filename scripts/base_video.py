@@ -424,8 +424,12 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 """
     lines, t = [], 0.0
     for it in items:
-        lines.append(f"Dialogue: 0,{ts(t)},{ts(t + it['dur'])},Default,,0,0,0,,{it['text']}")
+        lines.append(f"Dialogue: 0,{ts(t)},{ts(t + it['dur'])},Default,,0,0,0,,\u200f{it['text']}\u200f")
         t += it["dur"]
+    hook = items[0].get("hook") if items else None
+    if hook:  # جملة خطاف كبيرة فوق في أول ثانيتين
+        lines.append(f"Dialogue: 1,{ts(0)},{ts(2)},Default,,0,0,260,,"
+                     f"{{\\an8\\fs130\\c&H00E5FF&\\bord10}}\u200f{clean_text(hook)[:30]}\u200f")
     path.write_text(head + "\n".join(lines), encoding="utf-8")
 
 
@@ -694,6 +698,8 @@ def build_video(story, work, fmt):
             j += 1
         items.append({"text": p["s"]["text"], "dur": p["n"] / FPS})
     print(f"اتعمل {len(clips)} لقطة")
+    if fmt["name"] == "short" and str(story.get("thumb_text") or "").strip():
+        items[0]["hook"] = str(story["thumb_text"])
 
     return render_final(work, clips, audio_files, items, fmt)
 
