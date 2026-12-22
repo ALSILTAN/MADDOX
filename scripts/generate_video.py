@@ -35,8 +35,36 @@ RULE = ('\n- أول جملة: حاجة ممنوعة واتكسرت أو لحظة
         'مثال للأسلوب بس (ماتنسخوش): "أبويا قالي ماتبيعش آخر رغيف أبدًا... وأنا بعته."'
         '\n- الطول (بدل المدة المكتوبة فوق): 30 إلى 40 ثانية، حوالي 80 إلى 100 كلمة.'
         '\n- حل اللغز أو المفاجأة مايظهرش غير في آخر جملتين.')
+
+# 4ب) عالم ثابت: نفس الحارة ونفس الشخصيات في كل الـ Shorts
+CAST = {
+    "Saber": ("عم صابر الفران، طيب وحكيم",
+              "60 year old Egyptian baker, short white hair and white moustache, tan skin, round kind face, "
+              "beige galabeya with rolled sleeves and a flour-dusted brown apron"),
+    "Karim": ("كريم، شاب طموح ومتهور وبيغلط ويتعلم",
+              "22 year old Egyptian young man, curly black hair, light brown skin, thin build, "
+              "faded blue denim jacket over a white t-shirt, dark jeans"),
+    "Nadia": ("أم كريم، ست قوية وقلبها كبير",
+              "50 year old Egyptian woman, warm brown eyes, light brown skin, dark green headscarf, "
+              "long maroon house dress with small white flowers"),
+}
+WORLD = ("\n- كل القصص في نفس العالم: حارة الفران. استخدم شخصية أو اتنين على الأقل من دول، "
+         "وممكن شخصية جديدة واحدة: "
+         + " | ".join(f"{k} = {v[0]}" for k, v in CAST.items())
+         + ". في characters و chars اكتب اسمهم بالإنجليزي زي ما هو، وفي نص الحكاية بالعربي."
+         "\n- كل قصة مفهومة لوحدها من غير ما المشاهد يكون شاف اللي قبلها.")
 _make_story = g.make_story
-g.make_story = lambda titles, kws, fb="": _make_story(titles, kws, fb + RULE)
+
+
+def make_story(titles, kws, fb=""):
+    story = _make_story(titles, kws, fb + RULE + WORLD)
+    for c in story.get("characters", []):  # الشكل ثابت من الكود مش من Gemini
+        if c.get("name") in CAST:
+            c["look"] = CAST[c["name"]][1]
+    return story
+
+
+g.make_story = make_story
 
 # 5) الصور: نطبع سبب الفشل الحقيقي، ومانرفعش فيديو فيه صور فوتوغرافية بديلة
 def cf_image(prompt, dest):
