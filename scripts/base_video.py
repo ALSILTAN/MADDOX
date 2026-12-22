@@ -21,6 +21,7 @@ import re
 import subprocess
 import tempfile
 import time
+from zoneinfo import ZoneInfo
 
 import requests
 from googleapiclient.http import MediaFileUpload
@@ -77,8 +78,24 @@ FAVORED_GENRES = [
     "لغز غامض بنهاية ذكية وفيه سر مخفي",
 ]
 
-# أقصى عدد Shorts في اليوم (بتوقيت UTC). صفر = بدون حد (للتجارب اليدوية).
-MAX_SHORTS_PER_DAY = int(os.environ.get("MAX_SHORTS_PER_DAY", "1"))
+# ميعاد النشر بتوقيت القاهرة (HH:MM). فاضي = تشغيل يدوي، يترفع فورًا.
+SLOT = os.environ.get("SLOT", "")
+
+
+def slot_info(now=None):
+    """يرجّع (مفتاح الميعاد، وقت النشر UTC). وقت النشر None يعني انشر فورًا."""
+    if not SLOT:
+        return None, None
+    now = now or datetime.datetime.now(ZoneInfo("Africa/Cairo"))
+    day = now.date()
+    if now.hour < 4:  # تشغيلة اتأخرت لبعد نص الليل، تبع اليوم اللي فات
+        day -= datetime.timedelta(days=1)
+    h, m = map(int, SLOT.split(":"))
+    target = datetime.datetime(day.year, day.month, day.day, h, m, tzinfo=ZoneInfo("Africa/Cairo"))
+    publish_at = None
+    if PRIVACY == "public" and target - now > datetime.timedelta(minutes=15):
+        publish_at = target.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return f"{day.isoformat()}T{SLOT}", publish_at
 
 
 def pick_genre():
@@ -906,13 +923,14 @@ def post_first_comment(yt, vid, text):
         print("تعذر كتابة أول تعليق (غالبًا الصلاحية ناقصة):", e)
 
 
-def post_upload(yt, vid, story, fmt, work, video):
+def post_upload(yt, vid, story, fmt, work, video, scheduled=False):
     if THUMBNAILS and fmt["name"] == "long":
         try:
             set_thumbnail(yt, vid, make_thumbnail(story, work, video))
         except Exception as e:
             print("الغلاف فشل (مش مشكلة):", e)
-    if CTA and story.get("comment"):
+    # الفيديو المجدول بيبقى private لحد ميعاده، والتعليقات مقفولة عليه
+    if CTA and story.get("comment") and not scheduled:
         post_first_comment(yt, vid, str(story["comment"]))
 
 
@@ -1001,7 +1019,7 @@ def clean_tags(tags):
     return out[:10]
 
 
-def upload(yt, path, story, fmt, title=None):
+def upload(yt, path, story, fmt, title=None, publish_at=None):
     tags = clean_tags(story.get("tags", []))
     base = "#Shorts #قصص #كرتون" if fmt["name"] == "short" else "#مسلسل #كرتون #قصص"
     extra = " ".join("#" + t.replace(" ", "_") for t in tags[3:6])
@@ -1016,6 +1034,8 @@ def upload(yt, path, story, fmt, title=None):
         },
         "status": {"privacyStatus": PRIVACY, "selfDeclaredMadeForKids": False},
     }
+    if publish_at:
+        body["status"].update(privacyStatus="private", publishAt=publish_at)
     req = yt.videos().insert(
         part="snippet,status", body=body, media_body=MediaFileUpload(str(path), resumable=True)
     )
@@ -1055,15 +1075,17 @@ def run_short(log, kw):
         video = build_video(story, pathlib.Path(d), fmt)
         analyze_video(video, fmt)
         yt = youtube()
-        vid = upload(yt, video, story, fmt)
-        post_upload(yt, vid, story, fmt, pathlib.Path(d), video)
+        key, publish_at = slot_info()
+        vid = upload(yt, video, story, fmt, publish_at=publish_at)
+        post_upload(yt, vid, story, fmt, pathlib.Path(d), video, scheduled=bool(publish_at))
     log.append({
         "id": vid, "title": story["title"], "format": "short", "genre": story.get("genre"),
-        "at": datetime.datetime.utcnow().isoformat() + "Z",
+        "at": publish_at or datetime.datetime.utcnow().isoformat() + "Z",
+        "slot": key,
         "text": " ".join(s["text"] for s in story["sentences"]),
     })
     save("uploads.json", log[-500:])
-    print("تم الرفع: https://youtube.com/shorts/" + vid)
+    print("تم الرفع: https://youtube.com/shorts/" + vid, "| النشر:", publish_at or "فورًا")
 
 
 def run_series(log, kw):
@@ -1084,8 +1106,9 @@ def run_series(log, kw):
         video = build_video(story, pathlib.Path(d), fmt)
         analyze_video(video, fmt)
         yt = youtube()
-        vid = upload(yt, video, story, fmt, title)
-        post_upload(yt, vid, story, fmt, pathlib.Path(d), video)
+        key, publish_at = slot_info()
+        vid = upload(yt, video, story, fmt, title, publish_at=publish_at)
+        post_upload(yt, vid, story, fmt, pathlib.Path(d), video, scheduled=bool(publish_at))
     add_to_playlist(yt, series, vid)
 
     series["characters"] = story["characters"]
@@ -1100,16 +1123,12 @@ def run_series(log, kw):
     log.append({
         "id": vid, "title": title, "format": "long", "series": series["title"], "episode": n,
         "genre": series.get("genre"),
-        "at": datetime.datetime.utcnow().isoformat() + "Z",
+        "at": publish_at or datetime.datetime.utcnow().isoformat() + "Z",
+        "slot": key,
         "text": " ".join(s["text"] for s in story["sentences"]),
     })
     save("uploads.json", log[-500:])
     print("تم الرفع: https://youtube.com/watch?v=" + vid)
-
-
-def uploads_today(log, fmt_name):
-    today = datetime.datetime.utcnow().date().isoformat()
-    return sum(1 for x in log if x.get("format") == fmt_name and str(x.get("at", "")).startswith(today))
 
 
 def main():
@@ -1128,13 +1147,13 @@ def main():
     _LEARN["text"] = learning_hint(rep)
     print("تقرير الأداء:", rep.get("note") or f"{rep['videos_with_stats']} فيديو بإحصائيات")
     kw = [k["keyword"] for k in load("keywords.json", {}).get("keywords", [])[:30]]
+    key, _ = slot_info()
+    if key and any(x.get("slot") == key for x in log):
+        print(f"ميعاد {key} اترفعله فيديو قبل كده، مش هنرفع تاني.")
+        return
     if MODE == "series":
         run_series(log, kw)
     else:
-        n = uploads_today(log, "short")
-        if MAX_SHORTS_PER_DAY > 0 and n >= MAX_SHORTS_PER_DAY:
-            print(f"وصلنا للحد اليومي ({n} من {MAX_SHORTS_PER_DAY} Shorts النهاردة)، مش هنرفع تاني.")
-            return
         run_short(log, kw)
 
 
