@@ -1,12 +1,22 @@
 {
   "channel": {
-    "title": "x_z_e_k_o_x",
+    "title": "عالم الحكايات ",
     "subscribers": 30,
     "views": 1083,
-    "videos": 35,
-    "updated": "2026-12-22T09:11:49.283953Z"
+    "videos": 36,
+    "updated": "2026-12-22T10:34:22.716193Z"
   },
   "videos": [
+    {
+      "id": "BMh3dr5FUUI",
+      "title": "عدّيت رغفان البركة.. والنار فجأة اتحولت لثلج!",
+      "published": "2026-12-22T09:45:17Z",
+      "thumb": "https://i.ytimg.com/vi/BMh3dr5FUUI/mqdefault.jpg",
+      "privacy": "public",
+      "views": 0,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "hMPwk3Reh_Y",
       "title": "فتحت درج المعلم في نص الليل.. والمفاجأة شلت حركتي!",
@@ -23,7 +33,7 @@
       "published": "2026-12-19T22:00:19Z",
       "thumb": "https://i.ytimg.com/vi/3CZ8grb0wmA/mqdefault.jpg",
       "privacy": "public",
-      "views": 3,
+      "views": 2,
       "likes": 0,
       "comments": 0
     },
