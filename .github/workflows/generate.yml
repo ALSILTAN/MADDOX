@@ -1,27 +1,31 @@
 name: generate-video
 
-# الجدول بتوقيت UTC (القاهرة = UTC+2 شتاءً / UTC+3 صيفًا):
-#   13:00  حلقة المسلسل الطويلة (كل يومين)
-#   19:00  Short واحد (21:00 بتوقيت القاهرة شتاءً)
-# لو غيرت نص أي cron هنا، غيّره كمان في شرط MODE تحت.
+# المواعيد بتوقيت القاهرة (صيفي وشتوي تلقائيًا).
+# الفيديو بيتعمل قبل ميعاده بكام ساعة عشان تأخير GitHub، ويوتيوب هو اللي بينشره في الميعاد.
+#   05:17 تجهيز الحلقة الطويلة  ← تنزل 18:00
+#   07:17 تجهيز Short الضهر     ← ينزل 12:00
+#   11:17 تجهيز Short العصر     ← ينزل 16:00
+#   15:17 تجهيز Short العشا     ← ينزل 20:00
+# لو غيرت cron هنا، غيّره كمان في MODE و SLOT تحت.
 on:
   schedule:
-    - cron: "0 13 */2 * *"
-    - cron: "0 19 * * *"
+    - cron: "17 5 * * *"
+      timezone: "Africa/Cairo"
+    - cron: "17 7 * * *"
+      timezone: "Africa/Cairo"
+    - cron: "17 11 * * *"
+      timezone: "Africa/Cairo"
+    - cron: "17 15 * * *"
+      timezone: "Africa/Cairo"
   workflow_dispatch:
     inputs:
       mode:
         description: "نوع الفيديو (للتشغيل اليدوي فقط)"
         type: choice
-        default: series
+        default: short
         options:
-          - series
           - short
-          - tidy
-      apply:
-        description: "لوضع tidy بس: true = ينفّذ التعديل فعلًا، false = تجربة بتطبع اللي هيتغيّر بس"
-        type: boolean
-        default: false
+          - series
       privacy:
         description: "خصوصية الفيديو (للتشغيل اليدوي فقط)"
         type: choice
@@ -32,7 +36,7 @@ on:
           - public
 
 concurrency:
-  group: repo-writes
+  group: generate
   cancel-in-progress: false
 
 permissions:
@@ -41,9 +45,11 @@ permissions:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -65,10 +71,8 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PRIVACY: ${{ github.event.inputs.privacy || 'public' }}
-          MODE: ${{ github.event.inputs.mode || (github.event.schedule == '0 13 */2 * *' && 'series' || 'short') }}
-          # الجدول التلقائي: Short واحد في اليوم كحد أقصى. التشغيل اليدوي: بدون حد (0).
-          MAX_SHORTS_PER_DAY: ${{ github.event.inputs.mode && '0' || '1' }}
-          DRY_RUN: ${{ github.event.inputs.apply == 'true' && '0' || '1' }}
+          MODE: ${{ github.event.inputs.mode || (github.event.schedule == '17 5 * * *' && 'series' || 'short') }}
+          SLOT: ${{ github.event.schedule == '17 5 * * *' && '18:00' || github.event.schedule == '17 7 * * *' && '12:00' || github.event.schedule == '17 11 * * *' && '16:00' || github.event.schedule == '17 15 * * *' && '20:00' || '' }}
         run: python generate_video.py
       - name: Commit log
         run: |
@@ -76,5 +80,5 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           git add docs/data
           git diff --cached --quiet || git commit -m "log upload"
-          git pull --rebase
-          git push
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 10; done
+          exit 1
