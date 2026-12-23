@@ -2,11 +2,21 @@
   "channel": {
     "title": "عالم الحكايات ",
     "subscribers": 30,
-    "views": 1083,
-    "videos": 36,
-    "updated": "2026-12-22T19:30:46.348638Z"
+    "views": 1094,
+    "videos": 37,
+    "updated": "2026-12-23T01:30:43.440613Z"
   },
   "videos": [
+    {
+      "id": "Lqj8QGTCxbM",
+      "title": "غلطة واحدة في دكان العطارة قلبت ١٠٠ جنيه دهب لتراب!",
+      "published": "2026-12-22T20:25:38Z",
+      "thumb": "https://i.ytimg.com/vi/Lqj8QGTCxbM/mqdefault.jpg",
+      "privacy": "public",
+      "views": 2,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "BMh3dr5FUUI",
       "title": "عدّيت رغفان البركة.. والنار فجأة اتحولت لثلج!",
@@ -173,7 +183,7 @@
       "published": "2026-12-05T16:04:10Z",
       "thumb": "https://i.ytimg.com/vi/Vg6Gkurm-pQ/mqdefault.jpg",
       "privacy": "public",
-      "views": 8,
+      "views": 9,
       "likes": 1,
       "comments": 0
     },
@@ -333,7 +343,7 @@
       "published": "2026-12-01T05:37:56Z",
       "thumb": "https://i.ytimg.com/vi/CQgRZQPxmys/mqdefault.jpg",
       "privacy": "public",
-      "views": 7,
+      "views": 8,
       "likes": 0,
       "comments": 0
     },
