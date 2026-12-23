@@ -2,17 +2,17 @@
   "channel": {
     "title": "عالم الحكايات ",
     "subscribers": 30,
-    "views": 1099,
-    "videos": 37,
-    "updated": "2026-12-23T10:35:22.811280Z"
+    "views": 1102,
+    "videos": 38,
+    "updated": "2026-12-23T19:12:34.004825Z"
   },
   "videos": [
     {
       "id": "ZGpvIFPfm4I",
       "title": "سر بردية توت السحرية | الحلقة 4: تمثال بيتحرك وبيتكلم بالمشقلب تحت الأرض!",
-      "published": "2026-12-23T10:15:36Z",
-      "thumb": "https://i9.ytimg.com/vi/ZGpvIFPfm4I/mqdefault.jpg?sqp=CNTHrtkG&rs=AOn4CLB4pqfhcEmQsgEk7yYcj4TtFIOm5w",
-      "privacy": "private",
+      "published": "2026-12-23T16:00:38Z",
+      "thumb": "https://i.ytimg.com/vi/ZGpvIFPfm4I/mqdefault.jpg",
+      "privacy": "public",
       "views": 0,
       "likes": 0,
       "comments": 0
@@ -193,7 +193,7 @@
       "published": "2026-12-05T16:04:10Z",
       "thumb": "https://i.ytimg.com/vi/Vg6Gkurm-pQ/mqdefault.jpg",
       "privacy": "public",
-      "views": 9,
+      "views": 11,
       "likes": 1,
       "comments": 0
     },
