@@ -2,11 +2,21 @@
   "channel": {
     "title": "عالم الحكايات ",
     "subscribers": 30,
-    "views": 1094,
+    "views": 1099,
     "videos": 37,
-    "updated": "2026-12-23T01:30:43.440613Z"
+    "updated": "2026-12-23T10:35:22.811280Z"
   },
   "videos": [
+    {
+      "id": "ZGpvIFPfm4I",
+      "title": "سر بردية توت السحرية | الحلقة 4: تمثال بيتحرك وبيتكلم بالمشقلب تحت الأرض!",
+      "published": "2026-12-23T10:15:36Z",
+      "thumb": "https://i9.ytimg.com/vi/ZGpvIFPfm4I/mqdefault.jpg?sqp=CNTHrtkG&rs=AOn4CLB4pqfhcEmQsgEk7yYcj4TtFIOm5w",
+      "privacy": "private",
+      "views": 0,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "Lqj8QGTCxbM",
       "title": "غلطة واحدة في دكان العطارة قلبت ١٠٠ جنيه دهب لتراب!",
@@ -23,7 +33,7 @@
       "published": "2026-12-22T09:45:17Z",
       "thumb": "https://i.ytimg.com/vi/BMh3dr5FUUI/mqdefault.jpg",
       "privacy": "public",
-      "views": 0,
+      "views": 1,
       "likes": 0,
       "comments": 0
     },
