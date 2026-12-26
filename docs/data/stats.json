@@ -2,11 +2,31 @@
   "channel": {
     "title": "عالم الحكايات ",
     "subscribers": 30,
-    "views": 1107,
-    "videos": 39,
-    "updated": "2026-12-26T10:25:53.302712Z"
+    "views": 1109,
+    "videos": 41,
+    "updated": "2026-12-26T17:46:59.294254Z"
   },
   "videos": [
+    {
+      "id": "308aCFxIGVE",
+      "title": "سر بردية توت السحرية | الحلقة 6: محبوسين تحت الكرنك والحيطان بتتحرك علينا!",
+      "published": "2026-12-26T16:00:37Z",
+      "thumb": "https://i.ytimg.com/vi/308aCFxIGVE/mqdefault.jpg",
+      "privacy": "public",
+      "views": 0,
+      "likes": 0,
+      "comments": 0
+    },
+    {
+      "id": "KdRmZB-cmb4",
+      "title": "2026 12 26 16 59 41",
+      "published": "2026-12-26T15:14:18Z",
+      "thumb": "https://i.ytimg.com/vi/KdRmZB-cmb4/mqdefault.jpg",
+      "privacy": "public",
+      "views": 1,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "kJl03IlWf3w",
       "title": "سر بردية توت السحرية | الحلقة 5: ازاي نجونا من فخ الهرم في آخر ثانية؟",
@@ -133,7 +153,7 @@
       "published": "2026-12-10T08:10:28Z",
       "thumb": "https://i.ytimg.com/vi/iTKB51Ryv2c/mqdefault.jpg",
       "privacy": "public",
-      "views": 0,
+      "views": 2,
       "likes": 0,
       "comments": 0
     },
@@ -203,7 +223,7 @@
       "published": "2026-12-05T16:04:10Z",
       "thumb": "https://i.ytimg.com/vi/Vg6Gkurm-pQ/mqdefault.jpg",
       "privacy": "public",
-      "views": 11,
+      "views": 12,
       "likes": 1,
       "comments": 0
     },
