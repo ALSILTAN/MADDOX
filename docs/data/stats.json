@@ -2,17 +2,17 @@
   "channel": {
     "title": "عالم الحكايات ",
     "subscribers": 30,
-    "views": 1111,
-    "videos": 40,
-    "updated": "2026-12-27T13:45:03.104560Z"
+    "views": 1112,
+    "videos": 41,
+    "updated": "2026-12-27T19:54:40.601266Z"
   },
   "videos": [
     {
       "id": "51HtanZkYKk",
       "title": "سر بردية توت السحرية | الحلقة 7: لحظة فتح باب الكنز.. مين طلع وراهم في الضلمة؟",
-      "published": "2026-12-27T10:37:12Z",
-      "thumb": "https://i9.ytimg.com/vi/51HtanZkYKk/mqdefault.jpg?sqp=CNysxNkG&rs=AOn4CLCzeQaMdQ2Jb_MKqFL4k7byhVoYJg",
-      "privacy": "private",
+      "published": "2026-12-27T16:00:01Z",
+      "thumb": "https://i.ytimg.com/vi/51HtanZkYKk/mqdefault.jpg",
+      "privacy": "public",
       "views": 0,
       "likes": 0,
       "comments": 0
@@ -33,7 +33,7 @@
       "published": "2026-12-26T15:14:18Z",
       "thumb": "https://i.ytimg.com/vi/KdRmZB-cmb4/mqdefault.jpg",
       "privacy": "public",
-      "views": 1,
+      "views": 0,
       "likes": 0,
       "comments": 0
     },
@@ -73,7 +73,7 @@
       "published": "2026-12-22T09:45:17Z",
       "thumb": "https://i.ytimg.com/vi/BMh3dr5FUUI/mqdefault.jpg",
       "privacy": "public",
-      "views": 3,
+      "views": 4,
       "likes": 0,
       "comments": 0
     },
@@ -233,7 +233,7 @@
       "published": "2026-12-05T01:34:48Z",
       "thumb": "https://i.ytimg.com/vi/ByciFA4wrUQ/mqdefault.jpg",
       "privacy": "public",
-      "views": 1,
+      "views": 2,
       "likes": 0,
       "comments": 0
     },
