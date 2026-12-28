@@ -3,16 +3,16 @@
     "title": "عالم الحكايات ",
     "subscribers": 30,
     "views": 1107,
-    "videos": 41,
-    "updated": "2026-12-28T11:59:50.908684Z"
+    "videos": 42,
+    "updated": "2026-12-28T22:49:18.339711Z"
   },
   "videos": [
     {
       "id": "t6k3wQQRoDA",
       "title": "سر بردية توت السحرية | الحلقة 8: فتحنا الصندوق الذهبي.. شوفوا لقينا إيه جوه!",
-      "published": "2026-12-28T11:50:33Z",
-      "thumb": "https://i9.ytimg.com/vi/t6k3wQQRoDA/mqdefault.jpg?sqp=CJScydkG&rs=AOn4CLCSYBGKpQ_rTtR8F0ozdc_FG1XipQ",
-      "privacy": "private",
+      "published": "2026-12-28T16:01:03Z",
+      "thumb": "https://i.ytimg.com/vi/t6k3wQQRoDA/mqdefault.jpg",
+      "privacy": "public",
       "views": 0,
       "likes": 0,
       "comments": 0
@@ -23,7 +23,7 @@
       "published": "2026-12-27T16:00:01Z",
       "thumb": "https://i.ytimg.com/vi/51HtanZkYKk/mqdefault.jpg",
       "privacy": "public",
-      "views": 0,
+      "views": 1,
       "likes": 0,
       "comments": 0
     },
@@ -43,7 +43,7 @@
       "published": "2026-12-26T15:14:18Z",
       "thumb": "https://i.ytimg.com/vi/KdRmZB-cmb4/mqdefault.jpg",
       "privacy": "public",
-      "views": 0,
+      "views": 1,
       "likes": 0,
       "comments": 0
     },
@@ -53,7 +53,7 @@
       "published": "2026-12-24T16:00:08Z",
       "thumb": "https://i.ytimg.com/vi/kJl03IlWf3w/mqdefault.jpg",
       "privacy": "public",
-      "views": 0,
+      "views": 1,
       "likes": 0,
       "comments": 0
     },
@@ -433,7 +433,7 @@
       "published": "2023-10-18T10:23:25Z",
       "thumb": "https://i.ytimg.com/vi/OLM0LmV3ffs/mqdefault.jpg",
       "privacy": "public",
-      "views": 646,
+      "views": 647,
       "likes": 11,
       "comments": 4
     }
