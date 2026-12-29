@@ -2,11 +2,21 @@
   "channel": {
     "title": "عالم الحكايات ",
     "subscribers": 30,
-    "views": 1111,
-    "videos": 42,
-    "updated": "2026-12-29T07:29:56.310049Z"
+    "views": 1114,
+    "videos": 43,
+    "updated": "2026-12-29T17:27:08.276236Z"
   },
   "videos": [
+    {
+      "id": "ZmW3soNSaKk",
+      "title": "ساعة حورس: لولي ودوما عبر الزمن | الحلقة 1: ضيعنا الساعة ورجعنا ٧٠٠٠ سنة ورا",
+      "published": "2026-12-29T16:00:04Z",
+      "thumb": "https://i.ytimg.com/vi/ZmW3soNSaKk/mqdefault.jpg",
+      "privacy": "public",
+      "views": 0,
+      "likes": 0,
+      "comments": 0
+    },
     {
       "id": "t6k3wQQRoDA",
       "title": "سر بردية توت السحرية | الحلقة 8: فتحنا الصندوق الذهبي.. شوفوا لقينا إيه جوه!",
@@ -103,7 +113,7 @@
       "published": "2026-12-19T22:00:19Z",
       "thumb": "https://i.ytimg.com/vi/3CZ8grb0wmA/mqdefault.jpg",
       "privacy": "public",
-      "views": 6,
+      "views": 7,
       "likes": 0,
       "comments": 0
     },
@@ -213,7 +223,7 @@
       "published": "2026-12-05T21:06:48Z",
       "thumb": "https://i.ytimg.com/vi/KAK-0eoULUc/mqdefault.jpg",
       "privacy": "public",
-      "views": 195,
+      "views": 196,
       "likes": 3,
       "comments": 0
     },
