@@ -1,6 +1,6 @@
 {
-  "updated": "2026-12-29T10:53:00.871434Z",
-  "videos_with_stats": 38,
+  "updated": "2026-12-30T10:39:41.227085Z",
+  "videos_with_stats": 39,
   "enough_data": true,
   "by_genre": {
     "حكاية حارة مصرية عن البركة بعبرة (فرن بلدي)": {
@@ -70,8 +70,8 @@
       "avg_views": 0.7
     },
     "16": {
-      "n": 4,
-      "avg_views": 2.2
+      "n": 5,
+      "avg_views": 2.0
     },
     "18": {
       "n": 2,
@@ -116,8 +116,8 @@
   },
   "by_format": {
     "long": {
-      "n": 6,
-      "avg_views": 1.7
+      "n": 7,
+      "avg_views": 1.6
     },
     "short": {
       "n": 13,
